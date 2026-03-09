@@ -14,6 +14,7 @@ exports.insert = (
   oldItemsAmount,
   schemeAmount,
   salesTaxableAmount,
+  selectedAdvanceReceiptAmount,
   callback
 ) => {
   if (!Array.isArray(repairDetails) || repairDetails.length === 0) {
@@ -154,6 +155,7 @@ exports.insert = (
       const parsedSchemeAmount = parseFloat(schemeAmount) || 0;
       const parsedSalesNetAmount = parseFloat(salesNetAmount) || 0;
       const parsedSalesTaxableAmount = parseFloat(salesTaxableAmount) || 0;
+      const parsedSelectedAdvanceReceiptAmount = parseFloat(selectedAdvanceReceiptAmount) || 0;
 
       const totalOldAmount = oldItems.reduce((sum, item) => {
         return sum + (parseFloat(item.total_amount) || 0);
@@ -239,8 +241,8 @@ exports.insert = (
 
               const paidAmt =
                 cashAmount + cardAmount + chqAmount + onlineAmount;
-              // const netBillAmount = parsedNetAmount - (totalOldAmount + schemesTotalAmount + parsedSalesNetAmount);
-              const netBillAmount = parsedNetAmount;
+              const netBillAmount = parsedNetAmount - (schemesTotalAmount + parsedSalesNetAmount+ parsedSelectedAdvanceReceiptAmount );
+              // const netBillAmount = parsedNetAmount;
               const roundedNetBillAmount = Math.round(netBillAmount);
               const balAmt = roundedNetBillAmount - paidAmt;
 
@@ -322,6 +324,7 @@ exports.insert = (
                   old_exchange_amt = ?,
                   scheme_amt = ?,
                   sale_return_amt = ?,
+                  advance_receipt_amt = ?,
                   receipts_amt = ?,
                   bal_after_receipts = ?,
                   bal_amt = ?,
@@ -408,6 +411,7 @@ exports.insert = (
                 totalOldAmount,
                 schemesTotalAmount,
                 parsedSalesNetAmount,
+                parsedSelectedAdvanceReceiptAmount,
                 item.finalReceiptsAmt,
                 item.finalBalAfterReceipts,
                 balAmt,
@@ -433,8 +437,8 @@ exports.insert = (
             const onlineAmount = parseFloat(item.online_amt) || 0;
 
             const paidAmt = cashAmount + cardAmount + chqAmount + onlineAmount;
-            // const netBillAmount = parsedNetAmount - (totalOldAmount + schemesTotalAmount + parsedSalesNetAmount);
-            const netBillAmount = parsedNetAmount;
+            const netBillAmount = parsedNetAmount - (schemesTotalAmount + parsedSalesNetAmount + parsedSelectedAdvanceReceiptAmount);
+              // const netBillAmount = parsedNetAmount;
             const roundedNetBillAmount = Math.round(netBillAmount);
             const balAmt = roundedNetBillAmount - paidAmt;
 
@@ -516,6 +520,7 @@ exports.insert = (
               totalOldAmount,
               schemesTotalAmount,
               parsedSalesNetAmount,
+              parsedSelectedAdvanceReceiptAmount,
               item.finalReceiptsAmt,
               item.finalBalAfterReceipts,
               balAmt,
@@ -536,7 +541,7 @@ exports.insert = (
               rate_amt, tax_percent, tax_amt, original_total_price, total_price, cash_amount, card_amount, card_amt, 
               chq, chq_amt, online, online_amt, transaction_status, qty, product_image, imagePreview, order_number, 
               invoice, hm_charges, remarks, sale_status, taxable_amount, tax_amount, net_amount, old_exchange_amt, 
-              scheme_amt, sale_return_amt, receipts_amt, bal_after_receipts, bal_amt, net_bill_amount, paid_amt, 
+              scheme_amt, sale_return_amt, advance_receipt_amt, receipts_amt, bal_after_receipts, bal_amt, net_bill_amount, paid_amt, 
               piece_taxable_amt, original_piece_taxable_amt
             ) VALUES ?`;
 
@@ -576,8 +581,8 @@ exports.insert = (
           const onlineAmount = parseFloat(item.online_amt) || 0;
 
           const paidAmt = cashAmount + cardAmount + chqAmount + onlineAmount;
-          // const netBillAmount = parsedNetAmount - (totalOldAmount + schemesTotalAmount + parsedSalesNetAmount);
-          const netBillAmount = parsedNetAmount;
+          const netBillAmount = parsedNetAmount - (schemesTotalAmount + parsedSalesNetAmount + parsedSelectedAdvanceReceiptAmount);
+              // const netBillAmount = parsedNetAmount;
           const roundedNetBillAmount = Math.round(netBillAmount);
           const balAmt = roundedNetBillAmount - paidAmt;
 
@@ -659,6 +664,7 @@ exports.insert = (
             totalOldAmount,
             schemesTotalAmount,
             parsedSalesNetAmount,
+            parsedSelectedAdvanceReceiptAmount,
             item.finalReceiptsAmt,
             item.finalBalAfterReceipts,
             balAmt,
@@ -679,7 +685,7 @@ exports.insert = (
             rate_amt, tax_percent, tax_amt, original_total_price, total_price, cash_amount, card_amount, card_amt, 
             chq, chq_amt, online, online_amt, transaction_status, qty, product_image, imagePreview, order_number, 
             invoice, hm_charges, remarks, sale_status, taxable_amount, tax_amount, net_amount, old_exchange_amt, 
-            scheme_amt, sale_return_amt, receipts_amt, bal_after_receipts, bal_amt, net_bill_amount, paid_amt, 
+            scheme_amt, sale_return_amt, advance_receipt_amt, receipts_amt, bal_after_receipts, bal_amt, net_bill_amount, paid_amt, 
             piece_taxable_amt,original_piece_taxable_amt
           ) VALUES ?`;
 

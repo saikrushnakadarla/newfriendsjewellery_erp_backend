@@ -8,7 +8,7 @@ const path = require('path');
 exports.saveRepairDetails = (req, res) => {
   try {
     const { repairDetails, oldItems = [], memberSchemes = [], salesNetAmount,totalAmount, discountAmt, festivalDiscountAmt, taxableAmount, taxAmount, netAmount, 
-  oldItemsAmount, schemeAmount, salesTaxableAmount } = req.body;
+  oldItemsAmount, schemeAmount, salesTaxableAmount, selectedAdvanceReceiptAmount } = req.body;
 
 
     if (!Array.isArray(repairDetails) || repairDetails.length === 0) {
@@ -24,7 +24,7 @@ exports.saveRepairDetails = (req, res) => {
 
     // Call the insert function with mapped data
     repairModel.insert(repairDetails, oldItems, memberSchemes, salesNetAmount,totalAmount, discountAmt, festivalDiscountAmt, taxableAmount, taxAmount, netAmount, 
-  oldItemsAmount, schemeAmount, salesTaxableAmount, (err) => {
+  oldItemsAmount, schemeAmount, salesTaxableAmount, selectedAdvanceReceiptAmount, (err) => {
       if (err) {
         console.error("Database error:", err);
         return res.status(500).json({ message: "Error saving data to the database" });
@@ -184,6 +184,7 @@ exports.getRepairDetailsByInvoiceNumber = (req, res) => {
         old_exchange_amt: row.old_exchange_amt,
         scheme_amt: row.scheme_amt,
         sale_return_amt: row.sale_return_amt,
+        advance_receipt_amt: row.advance_receipt_amt,
         receipts_amt: row.receipts_amt,
         bal_after_receipts: row.bal_after_receipts,
         bal_amt: row.bal_amt,

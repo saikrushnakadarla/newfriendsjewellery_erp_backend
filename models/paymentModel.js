@@ -1,7 +1,7 @@
 const db = require('../db'); // Assuming `db` is the MySQL connection object.
 
 const PaymentModel = {
-    addPaymentAndUpdateRepair: (paymentData, discountAmt, cashAmt, paidWt, balWt, invoiceNumber, callback) => {
+   addPaymentAndUpdateRepair: (paymentData, discountAmt, cashAmt, paidWt, balWt, invoiceNumber, callback) => {
         db.getConnection((err, connection) => {
             if (err) {
                 return callback(err);
@@ -120,6 +120,21 @@ const PaymentModel = {
                                     callback(null, paymentResult.insertId);
                                 });
                             });
+                        });
+                    } else if (transactionType === 'Advance Receipt') {
+                        // For Advance Receipt, just commit the transaction without updating any other tables
+                        // Only store the payment details in payments table
+                        
+                        connection.commit((commitErr) => {
+                            if (commitErr) {
+                                return connection.rollback(() => {
+                                    connection.release();
+                                    callback(commitErr);
+                                });
+                            }
+
+                            connection.release();
+                            callback(null, paymentResult.insertId);
                         });
                     } else {
                         connection.commit((commitErr) => {
