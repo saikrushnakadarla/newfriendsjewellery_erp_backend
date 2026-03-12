@@ -40,42 +40,174 @@ router.get("/advance-receipts/:mobile", (req, res) => {
 });
 
 // Update advance receipts with invoice number
-router.post("/update-advance-receipts", (req, res) => {
-  const { receiptIds, invoiceNumber, mobile, account_name } = req.body;
+// router.post("/update-advance-receipts", (req, res) => {
+//   const { receiptIds, invoiceNumber, mobile, account_name } = req.body;
 
-  if (!receiptIds || !receiptIds.length || !invoiceNumber) {
-    return res
-      .status(400)
-      .json({ error: "Receipt IDs and invoice number are required" });
+//   if (!receiptIds || !receiptIds.length || !invoiceNumber) {
+//     return res
+//       .status(400)
+//       .json({ error: "Receipt IDs and invoice number are required" });
+//   }
+
+//   // Create placeholders for the IN clause
+//   const placeholders = receiptIds.map(() => "?").join(",");
+
+//   const query = `
+//     UPDATE payments
+//     SET
+//       invoice_number = ?,
+//       transaction_type = 'Receipt'
+//     WHERE id IN (${placeholders})
+//       AND transaction_type = 'Advance Receipt'
+//       AND mobile = ?
+//       AND account_name = ?
+//   `;
+
+//   const params = [invoiceNumber, ...receiptIds, mobile, account_name];
+
+//   db.query(query, params, (err, result) => {
+//     if (err) {
+//       console.error("Error updating advance receipts:", err);
+//       return res.status(500).json({ error: "Database error occurred" });
+//     }
+
+//     res.json({
+//       success: true,
+//       message: `${result.affectedRows} advance receipt(s) updated successfully`,
+//       affectedRows: result.affectedRows,
+//     });
+//   });
+// });
+
+router.post("/update-advance-receipts", (req, res) => {
+  const { receiptIds, invoiceNumber, mobile, account_name, invoiceAmount } = req.body;
+
+  if (!receiptIds || !receiptIds.length) {
+    return res.status(400).json({ error: "Receipt IDs required" });
   }
 
-  // Create placeholders for the IN clause
-  const placeholders = receiptIds.map(() => "?").join(",");
-
-  const query = `
-    UPDATE payments 
-    SET 
-      invoice_number = ?,
-      transaction_type = 'Receipt'
-    WHERE id IN (${placeholders}) 
-      AND transaction_type = 'Advance Receipt'
-      AND mobile = ?
-      AND account_name = ?
+  const fetchQuery = `
+    SELECT * FROM payments 
+    WHERE id IN (?) 
+    AND transaction_type='Advance Receipt'
+    ORDER BY id
   `;
 
-  const params = [invoiceNumber, ...receiptIds, mobile, account_name];
-
-  db.query(query, params, (err, result) => {
+  db.query(fetchQuery, [receiptIds], (err, receipts) => {
     if (err) {
-      console.error("Error updating advance receipts:", err);
-      return res.status(500).json({ error: "Database error occurred" });
+      console.error(err);
+      return res.status(500).json({ error: "Error fetching receipts" });
     }
 
-    res.json({
-      success: true,
-      message: `${result.affectedRows} advance receipt(s) updated successfully`,
-      affectedRows: result.affectedRows,
-    });
+    let remainingInvoiceAmount = Number(invoiceAmount);
+
+    const processNext = (index) => {
+      if (index >= receipts.length || remainingInvoiceAmount <= 0) {
+        return res.json({
+          success: true,
+          message: "Advance receipts adjusted successfully",
+        });
+      }
+
+      const receipt = receipts[index];
+      const receiptAmount = Number(receipt.discount_amt);
+
+      if (remainingInvoiceAmount >= receiptAmount) {
+        // FULLY USE RECEIPT
+        remainingInvoiceAmount -= receiptAmount;
+
+        const updateQuery = `
+          UPDATE payments
+          SET 
+            transaction_type='Receipt',
+            invoice_number=?
+          WHERE id=?
+        `;
+
+        db.query(updateQuery, [invoiceNumber, receipt.id], (err) => {
+          if (err) return res.status(500).json({ error: err });
+
+          processNext(index + 1);
+        });
+
+      } else {
+        // PARTIAL USE
+        const usedAmount = remainingInvoiceAmount;
+        const remainingBalance = receiptAmount - usedAmount;
+
+        const updateQuery = `
+          UPDATE payments
+          SET 
+            transaction_type='Receipt',
+            invoice_number=?,
+            total_amt=?,
+            discount_amt=?
+          WHERE id=?
+        `;
+
+        db.query(
+          updateQuery,
+          [invoiceNumber, usedAmount, usedAmount, receipt.id],
+          (err) => {
+            if (err) return res.status(500).json({ error: err });
+
+            // Insert remaining advance receipt
+            const insertQuery = `
+              INSERT INTO payments (
+                transaction_type,
+                date,
+                mode,
+                receipt_no,
+                account_name,
+                invoice_number,
+                total_amt,
+                discount_amt,
+                mobile,
+                remarks,
+                invoice_splitted,
+                split_date
+              )
+              VALUES (
+                'Advance Receipt',
+                CURDATE(),
+                ?,
+                ?,
+                ?,
+                'ADVANCE',
+                ?,
+                ?,
+                ?,
+                'Advance Split',
+                ?,
+                CURDATE()
+              )
+            `;
+
+            db.query(
+              insertQuery,
+              [
+                receipt.mode,
+                receipt.receipt_no,
+                receipt.account_name,
+                remainingBalance,
+                remainingBalance,
+                receipt.mobile,
+                invoiceNumber,
+              ],
+              (err) => {
+                if (err) return res.status(500).json({ error: err });
+
+                remainingInvoiceAmount = 0;
+
+                processNext(index + 1);
+              }
+            );
+          }
+        );
+      }
+    };
+
+    processNext(0);
   });
 });
 

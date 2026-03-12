@@ -15,7 +15,7 @@ exports.insert = (
   schemeAmount,
   salesTaxableAmount,
   selectedAdvanceReceiptAmount,
-  callback
+  callback,
 ) => {
   if (!Array.isArray(repairDetails) || repairDetails.length === 0) {
     return callback(new Error("Invalid repairDetails array"));
@@ -100,7 +100,7 @@ exports.insert = (
                 if (insertErr) return reject(insertErr);
                 item.customer_id = insertResult.insertId;
                 resolve(item.customer_id);
-              }
+              },
             );
           }
         });
@@ -134,7 +134,7 @@ exports.insert = (
 
       let newInvoiceNumber;
       const exists = rows.some(
-        (r) => r.invoice_number === originalInvoiceNumber
+        (r) => r.invoice_number === originalInvoiceNumber,
       );
 
       if (exists) {
@@ -155,7 +155,8 @@ exports.insert = (
       const parsedSchemeAmount = parseFloat(schemeAmount) || 0;
       const parsedSalesNetAmount = parseFloat(salesNetAmount) || 0;
       const parsedSalesTaxableAmount = parseFloat(salesTaxableAmount) || 0;
-      const parsedSelectedAdvanceReceiptAmount = parseFloat(selectedAdvanceReceiptAmount) || 0;
+      const parsedSelectedAdvanceReceiptAmount =
+        parseFloat(selectedAdvanceReceiptAmount) || 0;
 
       const totalOldAmount = oldItems.reduce((sum, item) => {
         return sum + (parseFloat(item.total_amount) || 0);
@@ -241,10 +242,18 @@ exports.insert = (
 
               const paidAmt =
                 cashAmount + cardAmount + chqAmount + onlineAmount;
-              const netBillAmount = parsedNetAmount - (schemesTotalAmount + parsedSalesNetAmount+ parsedSelectedAdvanceReceiptAmount );
+              const netBillAmount = Math.max(
+                0,
+                parsedNetAmount -
+                  (schemesTotalAmount +
+                    parsedSalesNetAmount +
+                    parsedSelectedAdvanceReceiptAmount),
+              );
+              // const netBillAmount = parsedNetAmount - (schemesTotalAmount + parsedSalesNetAmount+ parsedSelectedAdvanceReceiptAmount );
               // const netBillAmount = parsedNetAmount;
               const roundedNetBillAmount = Math.round(netBillAmount);
-              const balAmt = roundedNetBillAmount - paidAmt;
+              const balAmt = Math.max(0, roundedNetBillAmount - paidAmt);
+          // const balAmt = roundedNetBillAmount - paidAmt;
 
               const updateSql = `
                 UPDATE repair_details SET
@@ -437,10 +446,18 @@ exports.insert = (
             const onlineAmount = parseFloat(item.online_amt) || 0;
 
             const paidAmt = cashAmount + cardAmount + chqAmount + onlineAmount;
-            const netBillAmount = parsedNetAmount - (schemesTotalAmount + parsedSalesNetAmount + parsedSelectedAdvanceReceiptAmount);
-              // const netBillAmount = parsedNetAmount;
+            const netBillAmount = Math.max(
+              0,
+              parsedNetAmount -
+                (schemesTotalAmount +
+                  parsedSalesNetAmount +
+                  parsedSelectedAdvanceReceiptAmount),
+            );
+            // const netBillAmount = parsedNetAmount - (schemesTotalAmount + parsedSalesNetAmount+ parsedSelectedAdvanceReceiptAmount );
+            // const netBillAmount = parsedNetAmount;
             const roundedNetBillAmount = Math.round(netBillAmount);
-            const balAmt = roundedNetBillAmount - paidAmt;
+            const balAmt = Math.max(0, roundedNetBillAmount - paidAmt);
+          // const balAmt = roundedNetBillAmount - paidAmt;
 
             return [
               item.id || null,
@@ -559,7 +576,7 @@ exports.insert = (
                       if (err) return callback(err);
                       processRelatedTables(newInvoiceNumber, callback);
                     });
-                  }
+                  },
                 );
               } else {
                 // For updates only, use the original invoice number in related tables
@@ -581,10 +598,18 @@ exports.insert = (
           const onlineAmount = parseFloat(item.online_amt) || 0;
 
           const paidAmt = cashAmount + cardAmount + chqAmount + onlineAmount;
-          const netBillAmount = parsedNetAmount - (schemesTotalAmount + parsedSalesNetAmount + parsedSelectedAdvanceReceiptAmount);
-              // const netBillAmount = parsedNetAmount;
+          const netBillAmount = Math.max(
+            0,
+            parsedNetAmount -
+              (schemesTotalAmount +
+                parsedSalesNetAmount +
+                parsedSelectedAdvanceReceiptAmount),
+          );
+          // const netBillAmount = parsedNetAmount - (schemesTotalAmount + parsedSalesNetAmount+ parsedSelectedAdvanceReceiptAmount );
+          // const netBillAmount = parsedNetAmount;
           const roundedNetBillAmount = Math.round(netBillAmount);
-          const balAmt = roundedNetBillAmount - paidAmt;
+          const balAmt = Math.max(0, roundedNetBillAmount - paidAmt);
+          // const balAmt = roundedNetBillAmount - paidAmt;
 
           return [
             item.id || null,
@@ -789,7 +814,7 @@ exports.insert = (
             [memberSchemesValues],
             (memberSchemesErr) => {
               if (memberSchemesErr) return callback(memberSchemesErr);
-            }
+            },
           );
         }
 
@@ -869,7 +894,7 @@ exports.insert = (
                   });
                 });
               });
-            }
+            },
           );
 
           Promise.all(updateQueries)
