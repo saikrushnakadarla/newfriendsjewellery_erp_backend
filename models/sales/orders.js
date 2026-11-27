@@ -275,7 +275,7 @@ exports.orderinsert = (orderDetails, oldItems = [], memberSchemes = [], salesNet
                   piece_taxable_amt = ?,
                   original_piece_taxable_amt = ?,
                   customerImage = ?,
-                  size = ?,
+                  size = ?
                 WHERE id = ?`;
 
               const updateParams = [
