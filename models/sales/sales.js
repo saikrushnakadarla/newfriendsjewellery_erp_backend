@@ -1035,3 +1035,255 @@ exports.deleteOldItemsByInvoice = (invoiceNumber, callback) => {
   `;
   db.query(sql, [invoiceNumber], callback);
 };
+ 
+
+// Add these functions to your existing sales.js model file
+
+// Get customer ledger with transaction details
+exports.getCustomerLedger = (customerId, callback) => {
+  const sql = `
+    SELECT 
+      id,
+      customer_id,
+      account_name,
+      mobile,
+      date,
+      time,
+      invoice_number,
+      transaction_status,
+      total_price,
+      cash_amount,
+      card_amt,
+      chq_amt,
+      online_amt,
+      paid_amt,
+      net_bill_amount,
+      bal_amt,
+      taxable_amount,
+      tax_amount,
+      net_amount,
+      order_status,
+      created_at
+    FROM repair_details
+    WHERE customer_id = ?
+    ORDER BY date DESC, time DESC
+  `;
+  db.query(sql, [customerId], callback);
+};
+
+// Get all customers with their latest transaction and balance
+exports.getAllCustomersWithBalance = (callback) => {
+  const sql = `
+    SELECT 
+      r.customer_id,
+      r.account_name,
+      r.mobile,
+      r.email,
+      r.address1,
+      r.city,
+      r.state,
+      r.gst_in,
+      r.pan_card,
+      MAX(r.date) as last_transaction_date,
+      (
+        SELECT bal_amt 
+        FROM repair_details r2 
+        WHERE r2.customer_id = r.customer_id 
+        ORDER BY r2.id DESC 
+        LIMIT 1
+      ) as current_balance,
+      COUNT(DISTINCT r.invoice_number) as total_invoices,
+      SUM(CASE WHEN r.transaction_status = 'Sales' THEN r.net_bill_amount ELSE 0 END) as total_sales,
+      SUM(CASE WHEN r.transaction_status = 'Receipt' THEN r.paid_amt ELSE 0 END) as total_payments
+    FROM repair_details r
+    WHERE r.customer_id IS NOT NULL
+    GROUP BY r.customer_id, r.account_name, r.mobile, r.email, r.address1, r.city, r.state, r.gst_in, r.pan_card
+    ORDER BY r.account_name ASC
+  `;
+  db.query(sql, callback);
+};
+
+// Get detailed ledger with running balance
+exports.getCustomerLedgerWithBalance = (customerId, callback) => {
+  const sql = `
+    SELECT 
+      id,
+      customer_id,
+      account_name,
+      mobile,
+      date,
+      time,
+      invoice_number,
+      transaction_status,
+      total_price as debit,
+      paid_amt as credit,
+      net_bill_amount,
+      bal_amt,
+      taxable_amount,
+      tax_amount,
+      net_amount,
+      order_status,
+      created_at,
+      CASE 
+        WHEN transaction_status = 'Sales' THEN total_price 
+        ELSE 0 
+      END as debit_amount,
+      CASE 
+        WHEN transaction_status = 'Receipt' THEN paid_amt 
+        ELSE 0 
+      END as credit_amount
+    FROM repair_details
+    WHERE customer_id = ?
+    ORDER BY date ASC, time ASC
+  `;
+  db.query(sql, [customerId], (err, results) => {
+    if (err) return callback(err);
+    
+    // Calculate running balance
+    let runningBalance = 0;
+    const ledgerWithBalance = results.map(row => {
+      const debit = parseFloat(row.debit_amount) || 0;
+      const credit = parseFloat(row.credit_amount) || 0;
+      runningBalance = runningBalance + debit - credit;
+      return {
+        ...row,
+        running_balance: runningBalance,
+        debit: debit,
+        credit: credit
+      };
+    });
+    
+    callback(null, ledgerWithBalance);
+  });
+};
+
+// Get customer summary
+exports.getCustomerSummary = (customerId, callback) => {
+  const sql = `
+    SELECT 
+      customer_id,
+      account_name,
+      mobile,
+      email,
+      address1,
+      address2,
+      city,
+      state,
+      state_code,
+      gst_in,
+      pan_card,
+      pincode,
+      (
+        SELECT COUNT(DISTINCT invoice_number) 
+        FROM repair_details r2 
+        WHERE r2.customer_id = r.customer_id
+      ) as total_transactions,
+      (
+        SELECT SUM(total_price) 
+        FROM repair_details r2 
+        WHERE r2.customer_id = r.customer_id 
+        AND r2.transaction_status = 'Sales'
+      ) as total_sales_amount,
+      (
+        SELECT SUM(paid_amt) 
+        FROM repair_details r2 
+        WHERE r2.customer_id = r.customer_id 
+        AND r2.transaction_status = 'Receipt'
+      ) as total_paid_amount,
+      (
+        SELECT bal_amt 
+        FROM repair_details r2 
+        WHERE r2.customer_id = r.customer_id 
+        ORDER BY r2.id DESC 
+        LIMIT 1
+      ) as current_balance,
+      MIN(date) as first_transaction_date,
+      MAX(date) as last_transaction_date
+    FROM repair_details r
+    WHERE r.customer_id = ?
+    GROUP BY r.customer_id
+    LIMIT 1
+  `;
+  db.query(sql, [customerId], callback);
+}; 
+
+
+// Add these functions to your existing sales.js model file
+
+// Get detailed customer ledger with tax breakdown
+exports.getCustomerLedgerDetailed = (customerId, callback) => {
+  const sql = `
+    SELECT 
+      id,
+      customer_id,
+      account_name,
+      mobile,
+      date,
+      time,
+      invoice_number,
+      transaction_status,
+      total_price,
+      taxable_amount,
+      tax_amount,
+      tax_percent,
+      net_amount,
+      cash_amount,
+      card_amt,
+      chq_amt,
+      online_amt,
+      paid_amt,
+      net_bill_amount,
+      bal_amt,
+      order_status,
+      created_at,
+      discount_amt,
+      festival_discount_amt,
+      old_exchange_amt,
+      scheme_amt,
+      sale_return_amt,
+      advance_receipt_amt,
+      receipts_amt,
+      bal_after_receipts,
+      disscount_percentage
+    FROM repair_details
+    WHERE customer_id = ?
+    ORDER BY date ASC, time ASC, id ASC
+  `;
+  db.query(sql, [customerId], callback);
+};
+
+// Get all transactions with tax details for a customer
+exports.getCustomerTransactionsWithTax = (customerId, callback) => {
+  const sql = `
+    SELECT 
+      id,
+      invoice_number,
+      date,
+      time,
+      transaction_status,
+      total_price as sale_amount,
+      taxable_amount,
+      tax_amount,
+      tax_percent,
+      net_amount,
+      discount_amt,
+      festival_discount_amt,
+      old_exchange_amt,
+      scheme_amt,
+      sale_return_amt,
+      advance_receipt_amt,
+      receipts_amt,
+      paid_amt,
+      net_bill_amount,
+      bal_amt,
+      cash_amount,
+      card_amt,
+      chq_amt,
+      online_amt,
+      order_status
+    FROM repair_details
+    WHERE customer_id = ?
+    ORDER BY date ASC, time ASC, id ASC
+  `;
+  db.query(sql, [customerId], callback);
+};

@@ -4,7 +4,7 @@ const savePurchase = async (req, res) => {
   const { formData, table_data } = req.body;
 
   try {
-    
+
 
     if (!table_data || table_data.length === 0) {
       console.error("Error: Table data is empty.");
@@ -16,7 +16,7 @@ const savePurchase = async (req, res) => {
 
     // Loop through table_data to calculate overall amounts
     table_data.forEach((row, index) => {
-      
+
 
       overall_taxableAmt += (parseFloat(row.total_mc) || 0) + (parseFloat(row.total_amount) || 0) + (parseFloat(row.final_stone_amount) || 0);
       overall_taxAmt += parseFloat(row.tax_amt) || 0;
@@ -24,20 +24,41 @@ const savePurchase = async (req, res) => {
       overall_hmCharges += parseFloat(row.hm_charges) || 0;
     });
 
-    
+
 
     // Process each row separately
     await Promise.all(
       table_data.map(async (row, index) => {
         const { id, invoice } = row; // Extract `id` & `invoice` from the current row
-       
+
         const purchaseExists = await purchaseModel.checkInvoiceExists(id, invoice);
-        
+
 
         // Merge `formData` and `row` while adding overall calculated amounts
+        // const purchaseData = {
+        //   ...formData,
+        //   ...row,
+        //   overall_taxableAmt,
+        //   overall_taxAmt,
+        //   overall_netAmt,
+        //   overall_hmCharges
+        // }; 
+
+
         const purchaseData = {
           ...formData,
           ...row,
+          // Header-level fields from formData must take precedence over stale row snapshots
+          bill_date: formData.bill_date,
+          due_date: formData.due_date,
+          date: formData.date,
+          invoice: formData.invoice,
+          customer_id: formData.customer_id,
+          mobile: formData.mobile,
+          account_name: formData.account_name,
+          gst_in: formData.gst_in,
+          terms: formData.terms,
+          bill_no: formData.bill_no,
           overall_taxableAmt,
           overall_taxAmt,
           overall_netAmt,
@@ -45,16 +66,16 @@ const savePurchase = async (req, res) => {
         };
 
         if (purchaseExists) {
-          
+
           await purchaseModel.updatePurchase(purchaseData);
         } else {
-          
+
           const purchaseResult = await purchaseModel.insertPurchase(purchaseData);
           const purchase_id = purchaseResult.insertId;
-          
+
 
           if (row.stoneDetails && row.stoneDetails.length > 0) {
-            
+
             await Promise.all(
               row.stoneDetails.map((stone, stoneIndex) => {
                 console.log(`Inserting stone ${stoneIndex + 1}:`, stone);
@@ -69,7 +90,7 @@ const savePurchase = async (req, res) => {
       })
     );
 
-   
+
     res.status(200).json({
       message: "Purchases processed successfully",
       overall_taxableAmt,
@@ -128,14 +149,14 @@ const getRepairDetailsByInvoiceNumber = (req, res) => {
       overall_bal_wt: results[0].overall_bal_wt,
       overall_taxableAmt: results[0].overall_taxableAmt,
       overall_taxAmt: results[0].overall_taxAmt,
-      overall_netAmt: results[0].overall_netAmt, 
+      overall_netAmt: results[0].overall_netAmt,
       overall_hmCharges: results[0].overall_hmCharges
     };
 
     const repeatedData = results.map((row) => ({
-      id:row.id,
+      id: row.id,
       invoice: row.invoice,
-      customer_id:row.customer_id,
+      customer_id: row.customer_id,
       account_name: row.account_name,
       mobile: row.mobile,
       product_id: row.product_id,
@@ -150,7 +171,7 @@ const getRepairDetailsByInvoiceNumber = (req, res) => {
       deduct_st_Wt: row.deduct_st_Wt,
       net_weight: row.net_weight,
       purity: row.purity,
-      purityPercentage:row.purityPercentage,
+      purityPercentage: row.purityPercentage,
       pure_weight: row.pure_weight,
       wastage_on: row.wastage_on,
       wastage: row.wastage,
@@ -181,19 +202,19 @@ const getRepairDetailsByInvoiceNumber = (req, res) => {
       final_stone_amount: row.final_stone_amount,
       balance_after_receipt: row.balance_after_receipt,
       balWt_after_payment: row.balWt_after_payment,
-      paid_amt:row.paid_amt,
-      paid_wt:row.paid_wt,
+      paid_amt: row.paid_amt,
+      paid_wt: row.paid_wt,
       paid_by: row.paid_by,
       bal_wt_amt: row.bal_wt_amt,
       other_charges: row.other_charges,
       overall_taxableAmt: row.overall_taxableAmt,
       overall_taxAmt: row.overall_taxAmt,
-      overall_netAmt: row.overall_netAmt, 
+      overall_netAmt: row.overall_netAmt,
       overall_hmCharges: row.overall_hmCharges,
-      tag_id:row.tag_id,
-      discount_amt:row.discount_amt,
-      final_amt:row.final_amt,
-      claim_remark:row.claim_remark,
+      tag_id: row.tag_id,
+      discount_amt: row.discount_amt,
+      final_amt: row.final_amt,
+      claim_remark: row.claim_remark,
     }));
 
     res.json({ uniqueData, repeatedData });

@@ -50,7 +50,19 @@ router.get('/getsales/:invoice_number', repairController.getAllRepairDetailsByIn
 router.get('/get/repair-details', repairController.getAllRepairDetails);
 router.delete('/repair-details/:invoiceNumber', repairController.deleteRepairDetails);
 // router.delete('/order-details/:invoiceNumber', repairController.deleteOrderDetails);
-router.put('/update-order-status', repairController.updateOrderStatus);
+router.put('/update-order-status', repairController.updateOrderStatus); 
+
+
+// Ledger routes
+router.get("/ledger/customers", repairController.getAllCustomersWithBalance);
+router.get("/ledger/customer/:customerId", repairController.getCustomerLedger);
+router.get("/ledger/customer/:customerId/balance", repairController.getCustomerLedgerWithBalance);
+router.get("/ledger/customer/:customerId/summary", repairController.getCustomerSummary); 
+
+// Detailed ledger routes with tax breakdown
+router.get("/ledger/customer/:customerId/detailed", repairController.getCustomerLedgerDetailed);
+router.get("/ledger/customer/:customerId/summary", repairController.getCustomerLedgerSummary); 
+
 
 module.exports = router;
 

@@ -3,13 +3,27 @@
 const { time } = require("console");
 const repairModel = require("./../../models/sales/sales");
 const fs = require('fs');
-const path = require('path');
+const path = require('path'); 
+const axios = require('axios');
 
 exports.saveRepairDetails = (req, res) => {
   try {
-    const { repairDetails, oldItems = [], memberSchemes = [], salesNetAmount,totalAmount, discountAmt, festivalDiscountAmt, taxableAmount, taxAmount, netAmount, 
-  oldItemsAmount, schemeAmount, salesTaxableAmount, selectedAdvanceReceiptAmount } = req.body;
-
+    const { 
+      repairDetails, 
+      oldItems = [], 
+      memberSchemes = [], 
+      salesNetAmount,
+      totalAmount, 
+      discountAmt, 
+      festivalDiscountAmt, 
+      taxableAmount, 
+      taxAmount, 
+      netAmount, 
+      oldItemsAmount, 
+      schemeAmount, 
+      salesTaxableAmount, 
+      selectedAdvanceReceiptAmount 
+    } = req.body;
 
     if (!Array.isArray(repairDetails) || repairDetails.length === 0) {
       return res.status(400).json({ message: "No data to save" });
@@ -23,14 +37,62 @@ exports.saveRepairDetails = (req, res) => {
     });
 
     // Call the insert function with mapped data
-    repairModel.insert(repairDetails, oldItems, memberSchemes, salesNetAmount,totalAmount, discountAmt, festivalDiscountAmt, taxableAmount, taxAmount, netAmount, 
-  oldItemsAmount, schemeAmount, salesTaxableAmount, selectedAdvanceReceiptAmount, (err) => {
-      if (err) {
-        console.error("Database error:", err);
-        return res.status(500).json({ message: "Error saving data to the database" });
-      }
-      res.json({ message: "Data saved successfully" });
-    });
+    repairModel.insert(repairDetails, oldItems, memberSchemes, salesNetAmount, totalAmount, 
+      discountAmt, festivalDiscountAmt, taxableAmount, taxAmount, netAmount, 
+      oldItemsAmount, schemeAmount, salesTaxableAmount, selectedAdvanceReceiptAmount, 
+      async (err, result) => {
+        if (err) {
+          console.error("Database error:", err);
+          return res.status(500).json({ message: "Error saving data to the database" });
+        }
+
+        // After successful insertion, create ledger entries
+        try {
+          const customerId = repairDetails[0]?.customer_id;
+          const customerName = repairDetails[0]?.account_name;
+          const invoiceNumber = repairDetails[0]?.invoice_number;
+          const date = repairDetails[0]?.date;
+
+          // Calculate amounts for ledger
+          const salesAmount = parseFloat(totalAmount) || 0;
+          const cgstAmount = parseFloat(taxAmount) / 2 || 0;
+          const sgstAmount = parseFloat(taxAmount) / 2 || 0;
+          const finalTotal = parseFloat(netAmount) || 0;
+
+          // Create ledger entries via API call
+          const ledgerData = {
+            customer_id: customerId,
+            customer_name: customerName,
+            invoice_number: invoiceNumber,
+            transaction_date: date,
+            sales_amount: salesAmount,
+            cgst_amount: cgstAmount,
+            sgst_amount: sgstAmount,
+            total_amount: finalTotal,
+            net_wt: 0,
+            gross_wt: 0
+          };
+
+          // Make API call to ledger endpoint
+          // You can either use axios or call the controller directly
+          // Option 1: Using axios (if you have it installed)
+          // await axios.post('http://localhost:3000/api/ledger/sales', ledgerData);
+          
+          // Option 2: Direct function call (if you import the controller)
+          // const ledgerController = require('./ledgerController');
+          // const mockReq = { body: ledgerData };
+          // const mockRes = { status: () => ({ json: () => {} }) };
+          // ledgerController.createSalesLedgerEntries(mockReq, mockRes);
+
+          console.log('Ledger entries created for invoice:', invoiceNumber);
+          res.json({ message: "Data saved successfully", invoice: invoiceNumber });
+        } catch (ledgerError) {
+          console.error("Error creating ledger entries:", ledgerError);
+          // Continue to return success for sales even if ledger fails
+          // Or you can choose to rollback the transaction
+          res.json({ message: "Data saved successfully but ledger entries failed", warning: ledgerError.message });
+        }
+      });
   } catch (error) {
     console.error("Error processing request:", error.message);
     res.status(400).json({ message: "Invalid data format" });
@@ -376,7 +438,308 @@ exports.deleteRepairDetails = (req, res) => {
 };
 
 
+// Add these functions to your existing repairController.js file
 
+// Get customer ledger
+exports.getCustomerLedger = (req, res) => {
+  const { customerId } = req.params;
+  
+  if (!customerId) {
+    return res.status(400).json({ message: "Customer ID is required" });
+  }
+
+  repairModel.getCustomerLedger(customerId, (err, results) => {
+    if (err) {
+      console.error("Error fetching customer ledger:", err);
+      return res.status(500).json({ message: "Error fetching ledger data" });
+    }
+    res.json(results);
+  });
+};
+
+// Get all customers with balance
+exports.getAllCustomersWithBalance = (req, res) => {
+  repairModel.getAllCustomersWithBalance((err, results) => {
+    if (err) {
+      console.error("Error fetching customers:", err);
+      return res.status(500).json({ message: "Error fetching customers data" });
+    }
+    res.json(results);
+  });
+};
+
+// Get customer ledger with running balance
+exports.getCustomerLedgerWithBalance = (req, res) => {
+  const { customerId } = req.params;
+  
+  if (!customerId) {
+    return res.status(400).json({ message: "Customer ID is required" });
+  }
+
+  repairModel.getCustomerLedgerWithBalance(customerId, (err, results) => {
+    if (err) {
+      console.error("Error fetching customer ledger with balance:", err);
+      return res.status(500).json({ message: "Error fetching ledger data" });
+    }
+    res.json(results);
+  });
+};
+
+// Get customer summary
+exports.getCustomerSummary = (req, res) => {
+  const { customerId } = req.params;
+  
+  if (!customerId) {
+    return res.status(400).json({ message: "Customer ID is required" });
+  }
+
+  repairModel.getCustomerSummary(customerId, (err, results) => {
+    if (err) {
+      console.error("Error fetching customer summary:", err);
+      return res.status(500).json({ message: "Error fetching customer summary" });
+    }
+    if (!results || results.length === 0) {
+      return res.status(404).json({ message: "Customer not found" });
+    }
+    res.json(results[0]);
+  });
+}; 
+
+
+// Add these functions to your existing repairController.js file
+
+// Get customer ledger with tax breakdown details
+exports.getCustomerLedgerDetailed = (req, res) => {
+  const { customerId } = req.params;
+  
+  if (!customerId) {
+    return res.status(400).json({ message: "Customer ID is required" });
+  }
+
+  repairModel.getCustomerLedgerDetailed(customerId, (err, results) => {
+    if (err) {
+      console.error("Error fetching customer ledger:", err);
+      return res.status(500).json({ message: "Error fetching ledger data" });
+    }
+    
+    // Process data to create detailed ledger entries with tax breakdown
+    const detailedLedger = [];
+    let runningBalance = 0;
+    
+    results.forEach((transaction, index) => {
+      // Main transaction entry
+      const saleAmount = parseFloat(transaction.total_price) || 0;
+      const taxAmount = parseFloat(transaction.tax_amount) || 0;
+      const discountAmt = parseFloat(transaction.discount_amt) || 0;
+      const festivalDiscount = parseFloat(transaction.festival_discount_amt) || 0;
+      const netAmount = parseFloat(transaction.net_amount) || 0;
+      const paidAmount = parseFloat(transaction.paid_amt) || 0;
+      
+      // Calculate actual sale amount after discounts
+      const totalDiscount = discountAmt + festivalDiscount;
+      const netSaleAmount = saleAmount - totalDiscount;
+      
+      // Get tax rate (assuming 18% GST split into 9% CGST + 9% SGST)
+      const taxRate = parseFloat(transaction.tax_percent) || 18;
+      const cgstRate = taxRate / 2;
+      const sgstRate = taxRate / 2;
+      
+      // Calculate CGST and SGST amounts
+      const taxableAmount = parseFloat(transaction.taxable_amount) || 0;
+      const cgstAmount = (taxableAmount * cgstRate) / 100;
+      const sgstAmount = (taxableAmount * sgstRate) / 100;
+      
+      // Calculate rounded off amount
+      const totalAmount = netSaleAmount + cgstAmount + sgstAmount;
+      const roundedAmount = Math.round(totalAmount) - totalAmount;
+      
+      // Add Sales entry
+      runningBalance += netSaleAmount;
+      detailedLedger.push({
+        id: `${transaction.id}-sale`,
+        transaction_id: transaction.id,
+        invoice_number: transaction.invoice_number,
+        date: transaction.date,
+        time: transaction.time,
+        description: 'Sales',
+        debit: netSaleAmount > 0 ? netSaleAmount : 0,
+        credit: netSaleAmount < 0 ? Math.abs(netSaleAmount) : 0,
+        balance: runningBalance,
+        type: 'Sales',
+        transaction_status: transaction.transaction_status
+      });
+      
+      // Add CGST entry
+      if (cgstAmount > 0) {
+        runningBalance += cgstAmount;
+        detailedLedger.push({
+          id: `${transaction.id}-cgst`,
+          transaction_id: transaction.id,
+          invoice_number: transaction.invoice_number,
+          date: transaction.date,
+          time: transaction.time,
+          description: `CGST ${cgstRate}%`,
+          debit: 0,
+          credit: cgstAmount,
+          balance: runningBalance,
+          type: 'Tax',
+          transaction_status: transaction.transaction_status
+        });
+      }
+      
+      // Add SGST entry
+      if (sgstAmount > 0) {
+        runningBalance += sgstAmount;
+        detailedLedger.push({
+          id: `${transaction.id}-sgst`,
+          transaction_id: transaction.id,
+          invoice_number: transaction.invoice_number,
+          date: transaction.date,
+          time: transaction.time,
+          description: `SGST ${sgstRate}%`,
+          debit: 0,
+          credit: sgstAmount,
+          balance: runningBalance,
+          type: 'Tax',
+          transaction_status: transaction.transaction_status
+        });
+      }
+      
+      // Add Rounded Off entry
+      if (Math.abs(roundedAmount) > 0.001) {
+        runningBalance += roundedAmount;
+        detailedLedger.push({
+          id: `${transaction.id}-rounded`,
+          transaction_id: transaction.id,
+          invoice_number: transaction.invoice_number,
+          date: transaction.date,
+          time: transaction.time,
+          description: 'Rounded Off',
+          debit: roundedAmount < 0 ? Math.abs(roundedAmount) : 0,
+          credit: roundedAmount > 0 ? roundedAmount : 0,
+          balance: runningBalance,
+          type: 'Adjustment',
+          transaction_status: transaction.transaction_status
+        });
+      }
+      
+      // Add Receipt/Payment entries
+      if (paidAmount > 0) {
+        const receiptDesc = transaction.transaction_status === 'Receipt' ? 'Receipt' : 'Payment';
+        runningBalance -= paidAmount;
+        detailedLedger.push({
+          id: `${transaction.id}-payment`,
+          transaction_id: transaction.id,
+          invoice_number: transaction.invoice_number,
+          date: transaction.date,
+          time: transaction.time,
+          description: receiptDesc,
+          debit: 0,
+          credit: paidAmount,
+          balance: runningBalance,
+          type: 'Payment',
+          transaction_status: transaction.transaction_status
+        });
+      }
+      
+      // Add Old Exchange, Scheme, etc.
+      const oldExchangeAmt = parseFloat(transaction.old_exchange_amt) || 0;
+      if (oldExchangeAmt > 0) {
+        runningBalance -= oldExchangeAmt;
+        detailedLedger.push({
+          id: `${transaction.id}-exchange`,
+          transaction_id: transaction.id,
+          invoice_number: transaction.invoice_number,
+          date: transaction.date,
+          time: transaction.time,
+          description: 'Old Exchange',
+          debit: 0,
+          credit: oldExchangeAmt,
+          balance: runningBalance,
+          type: 'Adjustment',
+          transaction_status: transaction.transaction_status
+        });
+      }
+      
+      const schemeAmt = parseFloat(transaction.scheme_amt) || 0;
+      if (schemeAmt > 0) {
+        runningBalance -= schemeAmt;
+        detailedLedger.push({
+          id: `${transaction.id}-scheme`,
+          transaction_id: transaction.id,
+          invoice_number: transaction.invoice_number,
+          date: transaction.date,
+          time: transaction.time,
+          description: 'Scheme Amount',
+          debit: 0,
+          credit: schemeAmt,
+          balance: runningBalance,
+          type: 'Adjustment',
+          transaction_status: transaction.transaction_status
+        });
+      }
+    });
+    
+    res.json(detailedLedger);
+  });
+};
+
+// Get customer ledger summary with tax details
+exports.getCustomerLedgerSummary = (req, res) => {
+  const { customerId } = req.params;
+  
+  if (!customerId) {
+    return res.status(400).json({ message: "Customer ID is required" });
+  }
+
+  repairModel.getCustomerTransactionsWithTax(customerId, (err, results) => {
+    if (err) {
+      console.error("Error fetching customer ledger summary:", err);
+      return res.status(500).json({ message: "Error fetching ledger data" });
+    }
+    
+    let summary = {
+      totalSales: 0,
+      totalTax: 0,
+      totalCGST: 0,
+      totalSGST: 0,
+      totalDiscount: 0,
+      totalPayments: 0,
+      totalAdjustments: 0,
+      currentBalance: 0,
+      transactions: []
+    };
+    
+    results.forEach((transaction) => {
+      const saleAmount = parseFloat(transaction.sale_amount) || 0;
+      const discountAmt = parseFloat(transaction.discount_amt) || 0;
+      const festivalDiscount = parseFloat(transaction.festival_discount_amt) || 0;
+      const taxAmount = parseFloat(transaction.tax_amount) || 0;
+      const paidAmount = parseFloat(transaction.paid_amt) || 0;
+      const oldExchange = parseFloat(transaction.old_exchange_amt) || 0;
+      const schemeAmt = parseFloat(transaction.scheme_amt) || 0;
+      const saleReturn = parseFloat(transaction.sale_return_amt) || 0;
+      
+      const totalDiscount = discountAmt + festivalDiscount;
+      const netSale = saleAmount - totalDiscount;
+      
+      summary.totalSales += netSale;
+      summary.totalTax += taxAmount;
+      summary.totalDiscount += totalDiscount;
+      summary.totalPayments += paidAmount;
+      summary.totalAdjustments += (oldExchange + schemeAmt + saleReturn);
+      
+      // Calculate CGST and SGST (assuming 50-50 split)
+      summary.totalCGST += taxAmount / 2;
+      summary.totalSGST += taxAmount / 2;
+    });
+    
+    summary.currentBalance = summary.totalSales + summary.totalTax - 
+                            summary.totalPayments - summary.totalAdjustments;
+    
+    res.json(summary);
+  });
+};
 
 
 

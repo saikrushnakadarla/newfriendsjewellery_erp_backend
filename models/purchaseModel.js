@@ -10,6 +10,11 @@ const checkInvoiceExists = async (id, invoice) => {
     });
   });
 };
+ 
+const formatDateValue = (value) => {
+  if (!value || value === '' || value === null || value === undefined) return null;
+  return value; // expects 'YYYY-MM-DD' from <input type="date">
+};
 
 const updatePurchase = (formData) => {
 
@@ -63,7 +68,8 @@ const updatePurchase = (formData) => {
     formatNumericValue(formData.invoice),
     formatNumericValue(formData.bill_no),
     formatNumericValue(formData.date),
-    formatNumericValue(formData.bill_date),
+    // formatNumericValue(formData.bill_date),
+    formatDateValue(formData.bill_date),
     formatNumericValue(formData.due_date),
     formatNumericValue(formData.Pricing),
     formatNumericValue(formData.product_id),
@@ -223,7 +229,8 @@ const insertPurchase = (formData) => {
     formatNumericValue(formData.invoice),
     formatNumericValue(formData.bill_no),
     formatNumericValue(formData.date),
-    formatNumericValue(formData.bill_date),
+    // formatNumericValue(formData.bill_date),
+    formatDateValue(formData.bill_date),
     formatNumericValue(formData.due_date),
     formatNumericValue(formData.Pricing),
     formatNumericValue(formData.product_id),
