@@ -5,7 +5,11 @@ const db = mysql.createPool({
   user: 'root', 
   password: '', 
   database: 'newfriendsjewellery_erp',
+
   port:3306
+
+  // port:4306
+
 });
 
 
