@@ -45,6 +45,7 @@ const offerRoutes = require("./routes/OffersRoutes");
 const repairInvoiceRoutes = require("./routes/repairInvoiceRoute");
 const advanceReceiptsRoutes = require("./routes/advanceReceiptsRoutes"); 
 const ledgerRoutes = require("./routes/ledgerRoutes");
+const permissionRoutes = require("./routes/permissionRoutes");
 
 const app = express();
 const PORT = 5001;
@@ -99,6 +100,7 @@ app.use('/api', offerRoutes);
 app.use('/', repairInvoiceRoutes);
 app.use('/', advanceReceiptsRoutes); 
 app.use('/', ledgerRoutes);
+app.use('/', permissionRoutes);
 
 // Start the server
 app.listen(PORT, () => {
