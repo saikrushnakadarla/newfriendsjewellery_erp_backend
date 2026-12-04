@@ -46,6 +46,10 @@ const repairInvoiceRoutes = require("./routes/repairInvoiceRoute");
 const advanceReceiptsRoutes = require("./routes/advanceReceiptsRoutes"); 
 const ledgerRoutes = require("./routes/ledgerRoutes");
 const permissionRoutes = require("./routes/permissionRoutes");
+const rolePermissionRoutes = require("./routes/rolePermissionRoutes");
+const userTypeRoutes = require("./routes/userTypeRoutes");
+
+
 
 const app = express();
 const PORT = 5001;
@@ -92,6 +96,7 @@ app.use('/', receiptNumberRoutes);
 app.use('/', paymentNumberRoutes);
 app.use('/', saleReturnRoutes);
 app.use('/', UsersRoutes);
+app.use("/", userTypeRoutes);
 app.use('/', SubCategoryRoutes);
 app.use("/", ordersRoutes);
 app.use("/", rateCutsRoutes);
@@ -101,6 +106,7 @@ app.use('/', repairInvoiceRoutes);
 app.use('/', advanceReceiptsRoutes); 
 app.use('/', ledgerRoutes);
 app.use('/', permissionRoutes);
+app.use("/api/role-permissions", rolePermissionRoutes);
 
 // Start the server
 app.listen(PORT, () => {
