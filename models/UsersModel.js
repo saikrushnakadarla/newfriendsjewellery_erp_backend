@@ -2,10 +2,18 @@ const db = require('../db');
 
 const insertUser = (data, callback) => {
     const query = `
-        INSERT INTO users (user_name, email, phone_number, role, password, retype_password)
-        VALUES (?, ?, ?, ?, ?, ?)
+        INSERT INTO users (user_name, email, phone_number, role, user_type_id, password, retype_password)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
     `;
-    const values = [data.user_name, data.email, data.phone_number, data.role, data.password, data.retype_password];
+    const values = [
+        data.user_name,
+        data.email,
+        data.phone_number,
+        data.role,
+        data.user_type_id,
+        data.password,
+        data.retype_password,
+    ];
     db.query(query, values, callback);
 };
 
@@ -20,14 +28,20 @@ const fetchUserById = (id, callback) => {
     db.query(query, [id], callback);
 };
 
-
 const updateUser = (id, data, callback) => {
     const query = `
         UPDATE users
-        SET user_name = ?, email = ?, phone_number = ?, role = ?
+        SET user_name = ?, email = ?, phone_number = ?, role = ?, user_type_id = ?
         WHERE id = ?
     `;
-    const values = [data.user_name, data.email, data.phone_number, data.role, id];
+    const values = [
+        data.user_name,
+        data.email,
+        data.phone_number,
+        data.role,
+        data.user_type_id,
+        id,
+    ];
     db.query(query, values, callback);
 };
 

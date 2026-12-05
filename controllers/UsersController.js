@@ -1,7 +1,7 @@
 const userModel = require('../models/UsersModel');
 
 const createUser = (req, res) => {
-    const { user_name, email, phone_number, role, password, retype_password } = req.body;
+    const { user_name, email, phone_number, role, password, retype_password, user_type_id } = req.body;
 
     console.log("Request Body:", req.body); // Log to check received data
 
@@ -9,7 +9,15 @@ const createUser = (req, res) => {
         return res.status(400).json({ message: "Passwords do not match" });
     }
 
-    const userData = { user_name, email, phone_number, role, password };
+    const userData = {
+        user_name,
+        email,
+        phone_number,
+        role,
+        user_type_id: user_type_id || null,
+        password,
+        retype_password,
+    };
     console.log("User Data to Insert:", userData); // Log to verify data sent to DB
 
     userModel.insertUser(userData, (err, result) => {
@@ -49,18 +57,22 @@ const getUserById = (req, res) => {
 // Update user
 const updateUser = (req, res) => {
     const { id } = req.params;
-    const { user_name, email, phone_number, role } = req.body;
+    const { user_name, email, phone_number, role, user_type_id } = req.body;
 
-    userModel.updateUser(id, { user_name, email, phone_number, role }, (err, result) => {
-        if (err) {
-            console.error('Error updating user:', err.message);
-            return res.status(500).json({ message: 'Error updating user' });
+    userModel.updateUser(
+        id,
+        { user_name, email, phone_number, role, user_type_id: user_type_id || null },
+        (err, result) => {
+            if (err) {
+                console.error('Error updating user:', err.message);
+                return res.status(500).json({ message: 'Error updating user' });
+            }
+            if (result.affectedRows === 0) {
+                return res.status(404).json({ message: 'User not found' });
+            }
+            res.status(200).json({ message: 'User updated successfully' });
         }
-        if (result.affectedRows === 0) {
-            return res.status(404).json({ message: 'User not found' });
-        }
-        res.status(200).json({ message: 'User updated successfully' });
-    });
+    );
 };
 
 // Delete user

@@ -57,19 +57,18 @@ router.put("/permissions/:key", (req, res) => {
 
 // Returns invoice numbers that really have a generated (non-empty) PDF
 router.get("/invoices-available", (req, res) => {
-  // Never cache this list, otherwise the UI shows stale "View" links
   res.set("Cache-Control", "no-store, no-cache, must-revalidate");
   res.set("Pragma", "no-cache");
   res.set("Expires", "0");
 
   fs.readdir(INVOICE_DIR, (err, files) => {
-    if (err) return res.json([]); // folder missing -> no invoices yet
+    if (err) return res.json([]);
 
     const available = files
       .filter((f) => f.toLowerCase().endsWith(".pdf"))
       .filter((f) => {
         try {
-          return fs.statSync(path.join(INVOICE_DIR, f)).size > 0; // ignore empty files
+          return fs.statSync(path.join(INVOICE_DIR, f)).size > 0;
         } catch {
           return false;
         }
@@ -80,24 +79,55 @@ router.get("/invoices-available", (req, res) => {
   });
 });
 
-module.exports = router;
+// Invoices allowed while short-paid (permission was on when saved)
+router.get("/invoice-overrides", (req, res) => {
+  res.set("Cache-Control", "no-store, no-cache, must-revalidate");
+  db.query("SELECT invoice_number FROM invoice_overrides", (err, rows) => {
+    if (err) {
+      console.error("Error fetching overrides:", err);
+      return res.json([]);
+    }
+    res.json(rows.map((r) => r.invoice_number));
+  });
+});
 
-/*
- * ------------------------------------------------------------------
- * ALSO ADD THIS to your existing DELETE /repair-details/:invoiceNumber
- * route (in whichever file it lives), after the DB delete succeeds.
- * This stops stale PDFs from making "View" appear for deleted invoices.
- * ------------------------------------------------------------------
- *
- * const fs = require("fs");
- * const path = require("path");
- *
- * const pdfPath = path.join(
- *   __dirname,
- *   "../uploads/invoices",          // adjust relative path to match that file's location
- *   `${invoiceNumber}.pdf`
- * );
- * fs.unlink(pdfPath, (err) => {
- *   if (err && err.code !== "ENOENT") console.error("PDF delete failed:", err);
- * });
- */
+router.post("/invoice-overrides", (req, res) => {
+  const { invoice_number } = req.body;
+  if (!invoice_number) {
+    return res.status(400).json({ message: "invoice_number required" });
+  }
+  db.query(
+    "INSERT IGNORE INTO invoice_overrides (invoice_number) VALUES (?)",
+    [invoice_number],
+    (err) => {
+      if (err) return res.status(500).json({ message: "Error saving override" });
+      res.json({ message: "Saved" });
+    }
+  );
+});
+
+router.delete("/invoice-overrides/:invoice_number", (req, res) => {
+  db.query(
+    "DELETE FROM invoice_overrides WHERE invoice_number = ?",
+    [req.params.invoice_number],
+    (err) => {
+      if (err) return res.status(500).json({ message: "Error deleting override" });
+      res.json({ message: "Deleted" });
+    }
+  );
+});
+
+
+// Delete a stored invoice PDF (sale deleted, or saved short-paid)
+router.delete("/invoices/:invoice_number", (req, res) => {
+  const safeName = path.basename(req.params.invoice_number);
+  fs.unlink(path.join(INVOICE_DIR, `${safeName}.pdf`), (err) => {
+    if (err && err.code !== "ENOENT") {
+      console.error("Error deleting invoice PDF:", err);
+      return res.status(500).json({ message: "Error deleting invoice PDF" });
+    }
+    res.json({ message: "Deleted" });
+  });
+});
+
+module.exports = router;
