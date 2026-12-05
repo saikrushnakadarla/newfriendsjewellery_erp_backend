@@ -6,9 +6,9 @@ const db = mysql.createPool({
   password: '', 
   database: 'newfriendsjewellery_erp',
 
-  // port:3306
+  port:3306
 
-  port:4306
+  // port:4306
 
 });
 
