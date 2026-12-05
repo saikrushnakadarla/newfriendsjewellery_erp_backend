@@ -1,16 +1,19 @@
 const AssignedRepairDetails = require('../models/repairDetailsModel');
 
 const assignController = {
+    // CHANGED: reads worker_id from the request and saves it on the repair
     addRepairDetails: async (req, res) => {
         try {
             const requestData = req.body; // Array of repair details
             const repairIds = requestData.map((item) => item.repair_id); // Extract repair IDs
+            const workerId = requestData[0]?.worker_id || null; // worker_id is sent on every row
+            const workerMobile = requestData[0]?.worker_mobile || null; // worker_mobile is sent on every row
 
             // Insert data into assigned_repairdetails table
             await AssignedRepairDetails.bulkInsert(requestData);
 
-            // Update status in repairs table
-            await AssignedRepairDetails.updateRepairStatus(repairIds);
+            // Update status (and worker_id) in repairs table
+            await AssignedRepairDetails.updateRepairStatus(repairIds, workerId, workerMobile);
 
             res.status(200).json({ message: 'Data stored and status updated successfully!' });
         } catch (error) {
@@ -49,12 +52,20 @@ const assignController = {
         }
     },
 
+    // CHANGED: reads worker_id from the request body
     updateRepairDetails: async (req, res) => {
         const { repair_id } = req.params;
-        const { gross_wt_after_repair, total_amt, mc_for_repair } = req.body;
+        const { gross_wt_after_repair, total_amt, mc_for_repair, worker_id, worker_mobile } = req.body;
 
         try {
-            const result = await AssignedRepairDetails.updateRepairDetails(repair_id, gross_wt_after_repair, total_amt, mc_for_repair);
+            const result = await AssignedRepairDetails.updateRepairDetails(
+                repair_id,
+                gross_wt_after_repair,
+                total_amt,
+                mc_for_repair,
+                worker_id,
+                worker_mobile
+            );
 
             if (result.affectedRows === 0) {
                 return res.status(404).json({ message: 'Repair not found' });
