@@ -28,15 +28,16 @@ const AssignedRepairDetails = {
         });
     },
 
-    updateRepairStatus: (repairIds) => {
+    // CHANGED: also stores worker_id (account_id of the worker) when assigning
+    updateRepairStatus: (repairIds, workerId, workerMobile) => {
         return new Promise((resolve, reject) => {
             const query = `
                 UPDATE repairs
-                SET status = 'Assign to Workshop'
+                SET status = 'Assign to Workshop', worker_id = ?, worker_mobile = ?
                 WHERE repair_id IN (?)
             `;
 
-            db.query(query, [repairIds], (error, results) => {
+            db.query(query, [workerId || null, workerMobile || null, repairIds], (error, results) => {
                 if (error) {
                     reject(error);
                 } else {
@@ -73,19 +74,29 @@ const AssignedRepairDetails = {
         });
     },
 
-    updateRepairDetails: async (repairId, grossWtAfterRepair, totalAmt, mc_for_repair) => {
+    // CHANGED: also stores worker_id when receiving (keeps old value if none sent)
+    updateRepairDetails: async (repairId, grossWtAfterRepair, totalAmt, mc_for_repair, workerId, workerMobile) => {
 
         const query = `
             UPDATE repairs 
-            SET gross_wt_after_repair = ?, total_amt = ?, making_charge = ?, status = 'Receive from Workshop'
+            SET gross_wt_after_repair = ?,
+                total_amt = ?,
+                making_charge = ?,
+                worker_id = COALESCE(?, worker_id),
+                worker_mobile = COALESCE(?, worker_mobile),
+                status = 'Receive from Workshop'
             WHERE repair_id = ?
         `;
 
         return new Promise((resolve, reject) => {
-            db.query(query, [grossWtAfterRepair, totalAmt, mc_for_repair, repairId], (err, result) => {
-                if (err) reject(err);
-                else resolve(result);
-            });
+            db.query(
+                query,
+                [grossWtAfterRepair, totalAmt, mc_for_repair, workerId || null, workerMobile || null, repairId],
+                (err, result) => {
+                    if (err) reject(err);
+                    else resolve(result);
+                }
+            );
         });
     },
 
