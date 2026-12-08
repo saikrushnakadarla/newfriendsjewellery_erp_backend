@@ -13,7 +13,7 @@ const db = mysql.createPool({
 });
 
 
-db.getConnection((err, connection) => {
+db.getConnection((err, connection) => { 
   if (err) {
     console.error('Error connecting to MySQL database:', err);
     return;
