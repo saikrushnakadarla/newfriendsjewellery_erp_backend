@@ -14,7 +14,6 @@ const createOpeningTag = (req, res) => {
         cut,
         color,
         clarity,
-        // Tag_ID,
         subcategory_id,
         sub_category,
         design_master,
@@ -83,7 +82,6 @@ const createOpeningTag = (req, res) => {
         return value === "" || value === null || value === undefined ? defaultValue : value;
     };
 
-
     const data = {
         tag_id,
         product_id,
@@ -93,7 +91,6 @@ const createOpeningTag = (req, res) => {
         cut,
         color,
         clarity,
-        // Tag_ID,
         subcategory_id,
         sub_category,
         design_master,
@@ -156,7 +153,6 @@ const createOpeningTag = (req, res) => {
         printing_purity: sanitizeValue(printing_purity),
     };
 
-
     openingTagsModel.addOpeningTag(data, (err, result) => {
         if (err) {
             console.error("Database error:", err);
@@ -183,17 +179,14 @@ const updateOpeningTag = (req, res) => {
     const { id } = req.params;
     let updatedData = req.body;
 
-    // Handle empty strings for fields that expect decimals
     if (updatedData.Making_Charges === '') {
-        updatedData.Making_Charges = null;  // Set to null or appropriate default value
+        updatedData.Making_Charges = null;
     }
 
-    // Convert 'date' field to MySQL-compatible format if it exists
     if (updatedData.date) {
         updatedData.date = moment(updatedData.date).format('YYYY-MM-DD HH:mm:ss');
     }
 
-    // Step 1: Fetch the current `product_id` and `Gross_Weight` from `opening_tags_entry`
     const getOpeningTagQuery = `SELECT product_id, tag_id, Gross_Weight FROM opening_tags_entry WHERE opentag_id = ?`;
 
     db.query(getOpeningTagQuery, [id], (err, result) => {
@@ -205,10 +198,9 @@ const updateOpeningTag = (req, res) => {
             return res.status(404).json({ message: "Record not found" });
         }
 
-        const { product_id, tag_id, Gross_Weight: oldGrossWeight } = result[0];  // Old Gross Weight from DB
-        const newGrossWeight = updatedData.Gross_Weight;  // New Gross Weight from Request
+        const { product_id, tag_id, Gross_Weight: oldGrossWeight } = result[0];
+        const newGrossWeight = updatedData.Gross_Weight;
 
-        // Step 2: Update `updated_values_table`
         const updateValuesQuery = `
             UPDATE updated_values_table 
             SET bal_gross_weight = bal_gross_weight + ? - ? 
@@ -220,7 +212,6 @@ const updateOpeningTag = (req, res) => {
                 return res.status(500).json({ error: "Failed to update updated_values_table", details: err });
             }
 
-            // Step 3: Update `opening_tags_entry` with new values
             openingTagsModel.updateOpeningTag(id, updatedData, (err, updateTagResult) => {
                 if (err) {
                     console.error("Database error updating opening tag:", err);
@@ -243,7 +234,6 @@ const deleteOpeningTag = (req, res) => {
         return res.status(400).json({ error: "Invalid ID received" });
     }
 
-    // Fetch record — include PCode_BarCode
     const getOpeningTagQuery = `
         SELECT product_id, tag_id, Gross_Weight, PCode_BarCode 
         FROM opening_tags_entry 
@@ -268,7 +258,6 @@ const deleteOpeningTag = (req, res) => {
             return res.status(400).json({ error: "Invalid product_id" });
         }
 
-        // 1️⃣ Update values table
         const updateValuesQuery = `
             UPDATE updated_values_table 
             SET bal_gross_weight = bal_gross_weight + ?, bal_pcs = bal_pcs + 1 
@@ -281,7 +270,6 @@ const deleteOpeningTag = (req, res) => {
                 return res.status(500).json({ error: "Database error updating values table", details: err });
             }
 
-            // 2️⃣ Delete the invoice file (if exists)
             if (PCode_BarCode) {
                 const filePath = path.join(__dirname, "../uploads/invoices", `${PCode_BarCode}.pdf`);
 
@@ -292,7 +280,6 @@ const deleteOpeningTag = (req, res) => {
                 });
             }
 
-            // 3️⃣ Delete DB record
             const deleteQuery = `DELETE FROM opening_tags_entry WHERE opentag_id = ?`;
 
             db.query(deleteQuery, [id], (err, deleteResult) => {
@@ -308,6 +295,95 @@ const deleteOpeningTag = (req, res) => {
             });
         });
     });
+};
+
+/* =====================================================
+   STOCK TRANSFER
+   ===================================================== */
+
+// Receives a transferred item (keeps the ORIGINAL barcode)
+const transferOpeningTag = (req, res) => {
+    const { opentag_id, added_at, ...transferData } = req.body;
+
+    if (!transferData.PCode_BarCode) {
+        return res.status(400).json({ message: "Original barcode is required" });
+    }
+
+    // ISO date string -> MySQL format
+    if (transferData.date) {
+        transferData.date = moment(transferData.date).format("YYYY-MM-DD HH:mm:ss");
+    }
+    transferData.Status = "Available";
+
+    openingTagsModel.addTransferredOpeningTag(transferData, (err, result) => {
+        if (err) {
+            console.error("Stock transfer insertion error:", err);
+
+            if (err.code === "ER_DUP_ENTRY") {
+                return res.status(409).json({
+                    message: "This barcode already exists in destination branch",
+                    barcode: transferData.PCode_BarCode,
+                });
+            }
+
+            return res.status(500).json({ message: "Failed to receive transferred stock" });
+        }
+
+        return res.status(201).json({
+            message: "Stock received successfully",
+            barcode: transferData.PCode_BarCode,
+            insertId: result.insertId,
+        });
+    });
+};
+
+// Deletes an item after transfer WITHOUT restoring purchase balance
+const transferOutOpeningTag = (req, res) => {
+    const id = parseInt(req.params.opentag_id, 10);
+    if (!id || isNaN(id)) {
+        return res.status(400).json({ message: "Invalid ID" });
+    }
+
+    db.query(
+        "SELECT PCode_BarCode FROM opening_tags_entry WHERE opentag_id = ?",
+        [id],
+        (err, rows) => {
+            if (err) {
+                console.error("Transfer-out fetch error:", err);
+                return res.status(500).json({ message: "Fetch failed" });
+            }
+            if (rows.length === 0) {
+                return res.status(404).json({ message: "Record not found" });
+            }
+
+            const { PCode_BarCode } = rows[0];
+
+            db.query(
+                "DELETE FROM opening_tags_entry WHERE opentag_id = ?",
+                [id],
+                (err2, result) => {
+                    if (err2) {
+                        console.error("Transfer-out delete error:", err2);
+                        return res.status(500).json({ message: "Delete failed" });
+                    }
+                    if (result.affectedRows === 0) {
+                        return res.status(404).json({ message: "No record deleted" });
+                    }
+
+                    if (PCode_BarCode) {
+                        const filePath = path.join(
+                            __dirname,
+                            "../uploads/invoices",
+                            `${PCode_BarCode}.pdf`
+                        );
+                        fs.unlink(filePath, () => {}); // ignore errors
+                    }
+
+                    res.status(200).json({ message: "Transferred out successfully" });
+                }
+            );
+        }
+    );
 };
 
 const createSubcategory = (req, res) => {
@@ -354,24 +430,20 @@ const getLastPcode = (req, res) => {
             return res.status(500).json({ error: "Failed to fetch last PCode_BarCode" });
         }
 
-        // Ensure result has data
         if (result && result.length > 0) {
-            // Extract rbarcode values that start with "RB"
             const PCode_BarCode = result
-                .map(row => row.PCode_BarCode) // Extract rbarcode from each row
-                .filter(product => product && product.startsWith("0")) // Filter only valid RB numbers
-                .map(product => parseInt(product.slice(2), 10)) // Extract the numeric part of rbarcode
-                .filter(number => !isNaN(number)); // Ensure numeric parsing was successful
+                .map(row => row.PCode_BarCode)
+                .filter(product => product && product.startsWith("0"))
+                .map(product => parseInt(product.slice(2), 10))
+                .filter(number => !isNaN(number));
 
             if (PCode_BarCode.length > 0) {
-                // Find the maximum rbarcode number and increment it
                 const lastPCode_BarCode = Math.max(...PCode_BarCode);
                 const nextPCode_BarCode = `0${String(lastPCode_BarCode + 1).padStart(3, "0")}`;
                 return res.json({ lastPCode_BarCode: nextPCode_BarCode });
             }
         }
 
-        // Default if no valid RB numbers are found
         res.json({ lastPCode_BarCode: "001" });
     });
 };
@@ -392,10 +464,10 @@ const getNextPCodeBarCode = (req, res) => {
         let nextCode;
         if (results.length > 0) {
             const lastCode = results[0].PCode_BarCode;
-            const numericPart = parseInt(lastCode.slice(prefix.length)) || 0; // Extract numeric part
-            nextCode = `${prefix}${String(numericPart + 1).padStart(3, '0')}`; // Increment and format
+            const numericPart = parseInt(lastCode.slice(prefix.length)) || 0;
+            nextCode = `${prefix}${String(numericPart + 1).padStart(3, '0')}`;
         } else {
-            nextCode = `${prefix}001`; // Start fresh if no entries found
+            nextCode = `${prefix}001`;
         }
 
         res.status(200).json({ nextPCodeBarCode: nextCode });
@@ -412,4 +484,6 @@ module.exports = {
     getLastPcode,
     getNextPCodeBarCode,
     deleteOpeningTag,
+    transferOpeningTag,
+    transferOutOpeningTag,
 };

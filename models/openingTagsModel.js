@@ -18,7 +18,7 @@ const addOpeningTag = (data, callback) => {
     const insertEntries = [];
     for (let i = 0; i < data.pcs; i++) {
       const newPCode_BarCode = `${data.Prefix}${String(startNumber + i).padStart(3, '0')}`;
-      const newData = { ...data, PCode_BarCode: newPCode_BarCode, pcs: 1 }; // Set pcs to 1
+      const newData = { ...data, PCode_BarCode: newPCode_BarCode, pcs: 1 };
       insertEntries.push(newData);
     }
 
@@ -52,7 +52,6 @@ const addOpeningTag = (data, callback) => {
     db.query(sql, [values], (err, result) => {
       if (err) return callback(err);
 
-      // Update the updated_values_table after successful insertion
       const updateSql =
         `UPDATE updated_values_table
    SET bal_pcs = bal_pcs - ?, 
@@ -68,6 +67,42 @@ const addOpeningTag = (data, callback) => {
   });
 };
 
+// Stock transfer: insert with the ORIGINAL barcode. No barcode generation,
+// no updated_values_table change.
+const addTransferredOpeningTag = (data, callback) => {
+  const { opentag_id, added_at, ...transferData } = data;
+
+  if (!transferData.PCode_BarCode) {
+    return callback(new Error("Barcode is required"));
+  }
+
+  db.query(
+    "SELECT opentag_id FROM opening_tags_entry WHERE PCode_BarCode = ? LIMIT 1",
+    [transferData.PCode_BarCode],
+    (checkErr, existing) => {
+      if (checkErr) return callback(checkErr);
+
+      if (existing.length > 0) {
+        const dup = new Error("Barcode already exists");
+        dup.code = "ER_DUP_ENTRY";
+        return callback(dup);
+      }
+
+      db.query(
+        "INSERT INTO opening_tags_entry SET ?",
+        [transferData],
+        (insertErr, result) => {
+          if (insertErr) return callback(insertErr);
+          callback(null, {
+            insertId: result.insertId,
+            PCode_BarCode: transferData.PCode_BarCode,
+          });
+        }
+      );
+    }
+  );
+};
+
 const getAllOpeningTags = (callback) => {
   const sql = `SELECT * FROM opening_tags_entry`;
   db.query(sql, callback);
@@ -77,11 +112,6 @@ const updateOpeningTag = (id, updatedData, callback) => {
   const sql = `UPDATE opening_tags_entry SET ? WHERE opentag_id = ?`;
   db.query(sql, [updatedData, id], callback);
 };
-
-// const deleteOpeningTag = (id, callback) => {
-//   const sql = `DELETE FROM opening_tags_entry WHERE opentag_id = ?`;
-//   db.query(sql, [id], callback);
-// };
 
 const Subcategory = {
   create: (category_id, sub_category_name, category, prefix, metal_type, purity, selling_purity,printing_purity, callback) => {
@@ -116,14 +146,12 @@ const getLastPCodeBarCode = (prefix, callback) => {
   db.query(sql, [prefix], callback);
 };
 
-
-
 module.exports = {
   addOpeningTag,
+  addTransferredOpeningTag,
   getAllOpeningTags,
   updateOpeningTag,
   Subcategory,
   getLastPcode,
   getLastPCodeBarCode,
-  // deleteOpeningTag
 };
