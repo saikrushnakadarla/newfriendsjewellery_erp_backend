@@ -30,6 +30,7 @@ const MODULES = [
   "repairs",
   "orders",
   "urd_purchase",
+  "manufacture", // NEW
   "ledger",
   "profit_loss",
   "balance_sheet",
