@@ -48,6 +48,8 @@ const ledgerRoutes = require("./routes/ledgerRoutes");
 const permissionRoutes = require("./routes/permissionRoutes");
 const rolePermissionRoutes = require("./routes/rolePermissionRoutes");
 const userTypeRoutes = require("./routes/userTypeRoutes");
+const manufacturingRoutes = require('./routes/manufacturingRoutes');
+
 
 
 
@@ -107,6 +109,7 @@ app.use('/', advanceReceiptsRoutes);
 app.use('/', ledgerRoutes);
 app.use('/', permissionRoutes);
 app.use("/api/role-permissions", rolePermissionRoutes);
+app.use("/", manufacturingRoutes);
 
 // Start the server
 app.listen(PORT, () => {

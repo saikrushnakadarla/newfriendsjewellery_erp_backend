@@ -275,7 +275,9 @@ exports.orderinsert = (orderDetails, oldItems = [], memberSchemes = [], salesNet
                   piece_taxable_amt = ?,
                   original_piece_taxable_amt = ?,
                   customerImage = ?,
-                  size = ?
+                  size = ?,
+                  worker_name = ?,
+                  worker_mobile = ?
                 WHERE id = ?`;
 
               const updateParams = [
@@ -364,6 +366,8 @@ exports.orderinsert = (orderDetails, oldItems = [], memberSchemes = [], salesNet
                 sanitizeNumeric(item.original_piece_taxable_amt),
                 customerImage,
                 item.size || null,
+                item.worker_name || null,
+                item.worker_mobile || null,
                 item.id
               ];
 
@@ -474,6 +478,8 @@ exports.orderinsert = (orderDetails, oldItems = [], memberSchemes = [], salesNet
               sanitizeNumeric(item.original_piece_taxable_amt),
               customerImage,
               item.size,
+              item.worker_name || null,
+              item.worker_mobile || null,
             ];
           });
 
@@ -488,7 +494,7 @@ exports.orderinsert = (orderDetails, oldItems = [], memberSchemes = [], salesNet
               chq, chq_amt, online, online_amt, transaction_status, qty, product_image, imagePreview, order_number, 
               invoice, hm_charges, remarks, sale_status, taxable_amount, tax_amount, net_amount, old_exchange_amt, 
               scheme_amt, sale_return_amt, advance_amt, receipts_amt, bal_after_receipts, bal_amt, net_bill_amount, paid_amt, 
-              piece_taxable_amt, original_piece_taxable_amt, customerImage, size
+              piece_taxable_amt, original_piece_taxable_amt, customerImage, size, worker_name, worker_mobile
             ) VALUES ?`;
 
           // Execute all operations
@@ -606,7 +612,9 @@ exports.orderinsert = (orderDetails, oldItems = [], memberSchemes = [], salesNet
             sanitizeNumeric(item.piece_taxable_amt),
             sanitizeNumeric(item.original_piece_taxable_amt),
             customerImage,
-            item.size || null
+            item.size || null,
+            item.worker_name || null,
+            item.worker_mobile || null
           ];
         });
 
@@ -621,7 +629,7 @@ exports.orderinsert = (orderDetails, oldItems = [], memberSchemes = [], salesNet
             chq, chq_amt, online, online_amt, transaction_status, qty, product_image, imagePreview, order_number, 
             invoice, hm_charges, remarks, sale_status, taxable_amount, tax_amount, net_amount, old_exchange_amt, 
             scheme_amt, sale_return_amt, advance_amt, receipts_amt, bal_after_receipts, bal_amt, net_bill_amount, paid_amt, 
-            piece_taxable_amt,original_piece_taxable_amt, customerImage, size
+            piece_taxable_amt,original_piece_taxable_amt, customerImage, size, worker_name, worker_mobile
           ) VALUES ?`;
 
         db.query(insertSql, [insertValues], (insertErr, insertResult) => {
@@ -770,90 +778,139 @@ exports.getRepairDetails = (callback) => {
   db.query(sql, callback);
 };
 
-exports.updateStatus = (order_number, order_status) => {
-  return new Promise((resolve, reject) => {
-    const query = `UPDATE repair_details SET order_status = ? WHERE order_number = ?`;
-    const values = [order_status, order_number];
+// ======================================================
+// DELETE ORDER DETAILS
+// ======================================================
 
-    console.log("Executing Query:", query, values); // Debugging
-
-    db.query(query, values, (err, result) => {
-      if (err) {
-        console.error("Error updating order status:", err);
-        return reject(new Error("Database error"));
-      }
-
-      // Check if any rows were affected
-      resolve(result.affectedRows > 0);
-    });
-  });
-};
-
-// Delete from repair_details table
+// Delete all repair_details rows for this order number.
+// This includes both Orders and ConvertedInvoice records.
 exports.deleteRepairDetails = (orderNumber, callback) => {
-  const query = `DELETE FROM repair_details WHERE order_number = ? AND transaction_status = 'Orders'`;
-  db.query(query, [orderNumber], callback);
+  const sql = `
+    DELETE FROM repair_details
+    WHERE order_number = ?
+  `;
+
+  db.query(sql, [orderNumber], callback);
 };
 
+
+// Restore only tags that belonged to unconverted Orders.
+// Do not restore tags belonging to ConvertedInvoice records.
+exports.getOpentagIdsByInvoiceNumber = (orderNumber, callback) => {
+  const sql = `
+    SELECT DISTINCT opentag_id
+    FROM repair_details
+    WHERE order_number = ?
+      AND transaction_status = 'Orders'
+      AND opentag_id IS NOT NULL
+      AND opentag_id != ''
+  `;
+
+  db.query(sql, [orderNumber], callback);
+};
+
+
+// Restore reserved tags to Available.
 exports.updateOpeningTagsStatus = (opentagIds, callback) => {
+  if (!Array.isArray(opentagIds) || opentagIds.length === 0) {
+    return callback(null, { affectedRows: 0 });
+  }
+
   const sql = `
     UPDATE opening_tags_entry
     SET Status = 'Available'
     WHERE opentag_id IN (?)
+      AND Status = 'Reserved'
   `;
+
   db.query(sql, [opentagIds], callback);
 };
 
-exports.getOpentagIdsByInvoiceNumber = (orderNumber, callback) => {
+
+// Delete old items associated with this order.
+exports.deleteOldItems = (orderNumber, callback) => {
   const sql = `
-    SELECT opentag_id
-    FROM repair_details
-    WHERE order_number = ?
+    DELETE FROM old_items
+    WHERE invoice_id = ?
   `;
+
   db.query(sql, [orderNumber], callback);
 };
 
-// Delete from old_items table
-exports.deleteOldItems = (orderNumber, callback) => {
-  const query = `DELETE FROM old_items WHERE invoice_id = ?`;
-  db.query(query, [orderNumber], callback);
-};
 
-// Delete order details sequentially
+// Main deletion function.
 exports.deleteOrderDetailsByInvoice = (orderNumber, callback) => {
-  exports.getOpentagIdsByInvoiceNumber(orderNumber, (err, results) => {
-    if (err) return callback(err);
+  // First get tags belonging to unconverted orders.
+  exports.getOpentagIdsByInvoiceNumber(
+    orderNumber,
+    (tagError, tagResults) => {
+      if (tagError) {
+        return callback(tagError);
+      }
 
-    const opentagIds = results.map(row => row.opentag_id);
-    if (opentagIds.length > 0) {
-      exports.updateOpeningTagsStatus(opentagIds, (err) => {
-        if (err) return callback(err);
+      const opentagIds = (tagResults || [])
+        .map((row) => row.opentag_id)
+        .filter(Boolean);
 
-        proceedToDelete(orderNumber, callback);
-      });
-    } else {
-      // Proceed even if there are no opentagIds
-      proceedToDelete(orderNumber, callback);
+      // Delete the order records from MySQL.
+      exports.deleteRepairDetails(
+        orderNumber,
+        (deleteError, deleteResult) => {
+          if (deleteError) {
+            return callback(deleteError);
+          }
+
+          const deletedRows = deleteResult?.affectedRows || 0;
+
+          // Do not continue if no order records were deleted.
+          if (deletedRows === 0) {
+            return callback(null, {
+              deletedRows: 0,
+              message: "No order records found",
+            });
+          }
+
+          // Restore reserved stock tags, if any.
+          const restoreTags = (next) => {
+            if (opentagIds.length === 0) {
+              return next(null);
+            }
+
+            exports.updateOpeningTagsStatus(
+              opentagIds,
+              (restoreError) => {
+                if (restoreError) {
+                  return next(restoreError);
+                }
+
+                next(null);
+              }
+            );
+          };
+
+          // Delete old items after the order rows have been deleted.
+          restoreTags((restoreError) => {
+            if (restoreError) {
+              return callback(restoreError);
+            }
+
+            exports.deleteOldItems(
+              orderNumber,
+              (oldItemsError) => {
+                if (oldItemsError) {
+                  return callback(oldItemsError);
+                }
+
+                return callback(null, {
+                  deletedRows,
+                  message: "Order details deleted successfully",
+                });
+              }
+            );
+          });
+        }
+      );
     }
-  });
+  );
 };
-
-// Helper function to delete repair_details and old_items
-function proceedToDelete(orderNumber, callback) {
-  exports.deleteRepairDetails(orderNumber, (err) => {
-    if (err) return callback(err);
-
-    exports.deleteOldItems(orderNumber, (err) => {
-      if (err) return callback(err);
-
-      callback(null, { message: 'Order details deleted successfully' });
-    });
-  });
-}
-
-
-
-
-
-
 
