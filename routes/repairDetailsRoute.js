@@ -3,7 +3,6 @@ const assignController = require('../controllers/repairDetailsController');
 
 const router = express.Router();
 
-// Define route for adding repair details
 router.post('/assign/repairdetails', assignController.addRepairDetails);
 router.get('/assigned-repairdetails', assignController.getAssignedRepairDetails);
 router.delete('/assigned-repairdetails/:id', assignController.deleteAssignedRepairDetail);

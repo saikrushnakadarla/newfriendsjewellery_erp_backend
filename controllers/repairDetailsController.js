@@ -1,18 +1,14 @@
 const AssignedRepairDetails = require('../models/repairDetailsModel');
 
 const assignController = {
-    // CHANGED: reads worker_id from the request and saves it on the repair
     addRepairDetails: async (req, res) => {
         try {
-            const requestData = req.body; // Array of repair details
-            const repairIds = requestData.map((item) => item.repair_id); // Extract repair IDs
-            const workerId = requestData[0]?.worker_id || null; // worker_id is sent on every row
-            const workerMobile = requestData[0]?.worker_mobile || null; // worker_mobile is sent on every row
+            const requestData = req.body;
+            const repairIds = requestData.map((item) => item.repair_id);
+            const workerId = requestData[0]?.worker_id || null;
+            const workerMobile = requestData[0]?.worker_mobile || null;
 
-            // Insert data into assigned_repairdetails table
             await AssignedRepairDetails.bulkInsert(requestData);
-
-            // Update status (and worker_id) in repairs table
             await AssignedRepairDetails.updateRepairStatus(repairIds, workerId, workerMobile);
 
             res.status(200).json({ message: 'Data stored and status updated successfully!' });
@@ -25,26 +21,28 @@ const assignController = {
     getAssignedRepairDetails: async (req, res) => {
         try {
             const repairDetails = await AssignedRepairDetails.fetchAssignedRepairDetails();
-            res.status(200).json(repairDetails); // Return the fetched data as JSON
+            res.status(200).json(repairDetails);
         } catch (error) {
             console.error('Error fetching repair details:', error);
             res.status(500).json({ error: 'Failed to fetch data' });
         }
     },
 
+    // FIX: recalculates repairs totals after a delete
     deleteAssignedRepairDetail: async (req, res) => {
-        const repairId = req.params.id;
+        const detailId = req.params.id;
 
         try {
-            // Call the model function to delete the repair record
-            const result = await AssignedRepairDetails.deleteAssignedRepairDetailById(repairId);
+            const repairId = await AssignedRepairDetails.getRepairIdByDetailId(detailId);
 
-            // If no rows are affected, send a 404 response indicating that the repair was not found
+            const result = await AssignedRepairDetails.deleteAssignedRepairDetailById(detailId);
+
             if (result.affectedRows === 0) {
                 return res.status(404).json({ message: 'Repair record not found' });
             }
 
-            // Send success response
+            if (repairId) await AssignedRepairDetails.recalculateRepairTotals(repairId);
+
             return res.status(200).json({ message: 'Repair record deleted successfully' });
         } catch (err) {
             console.error('Error deleting repair:', err);
@@ -52,7 +50,6 @@ const assignController = {
         }
     },
 
-    // CHANGED: reads worker_id from the request body
     updateRepairDetails: async (req, res) => {
         const { repair_id } = req.params;
         const { gross_wt_after_repair, total_amt, mc_for_repair, worker_id, worker_mobile } = req.body;
@@ -109,16 +106,25 @@ const assignController = {
                 return res.status(404).json({ message: 'No repair details found' });
             }
 
-            res.status(200).json(repairDetails); // Return all records
+            res.status(200).json(repairDetails);
         } catch (error) {
             console.error('Error fetching repair details:', error);
             res.status(500).json({ error: 'Failed to fetch repair details' });
         }
     },
 
+    // FIX: numbers coerced, amount computed server-side, repairs totals recalculated
     updateAssignedRepairDetail: async (req, res) => {
         const { id } = req.params;
-        const { item_name, purity, qty, weight, rate_type, rate, amount } = req.body;
+        const { item_name, purity, rate_type } = req.body;
+
+        const qty = parseFloat(req.body.qty) || 0;
+        const weight = parseFloat(req.body.weight) || 0;
+        const rate = parseFloat(req.body.rate) || 0;
+        let amount = 0;
+        if (rate_type === 'Rate per Qty') amount = qty * rate;
+        else if (rate_type === 'Rate for Weight') amount = weight * rate;
+        else amount = parseFloat(req.body.amount) || 0;
 
         try {
             const result = await AssignedRepairDetails.updateAssignedRepairDetail(
@@ -129,7 +135,14 @@ const assignController = {
                 return res.status(404).json({ message: 'Repair detail not found' });
             }
 
-            res.status(200).json({ message: 'Repair detail updated successfully' });
+            const repairId = await AssignedRepairDetails.getRepairIdByDetailId(id);
+            if (repairId) await AssignedRepairDetails.recalculateRepairTotals(repairId);
+
+            res.status(200).json({
+                message: 'Repair detail updated successfully',
+                repair_id: repairId,
+                amount,
+            });
         } catch (error) {
             console.error('Error updating repair detail:', error);
             res.status(500).json({ error: 'Failed to update repair detail' });

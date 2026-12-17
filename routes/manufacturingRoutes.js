@@ -1,7 +1,5 @@
 // routes/sales/manufacturingroute.js
 // Manufacturing = same flow as Orders, but with its own tables and its own MF001 number series.
-// Routes only (no controller / model files): the logic of controllers/sales/orders.js and
-// models/sales/orders.js is merged in here.
 
 const express = require("express");
 const router = express.Router();
@@ -59,6 +57,10 @@ const sanitizeNumeric = (value) => {
 };
 const formatNumber = (n) => `${PREFIX}${String(n).padStart(3, "0")}`;
 const MF_REGEX = new RegExp(`^${PREFIX}\\d+$`);
+
+// "/uploads/x.jpg" or "http://host/uploads/x.jpg" -> "x.jpg"  (DB stores only the filename)
+const stripUploads = (p) =>
+  typeof p === "string" && p.includes("/uploads/") ? p.split("/uploads/").pop() : p;
 
 const getMaxNumber = async (executor) => {
   const [rows] = await executor.query(
@@ -175,7 +177,7 @@ const withPayment = (row, item, netBillAmount) => {
 };
 
 const HEADER_FIELDS = [
-  "customer_id", "mobile", "account_name", "email", "address1", "address2", "city", "pincode",
+  "customer_id", "mobile", "account_name", "worker_name", "email", "address1", "address2", "city", "pincode",
   "state", "state_code", "aadhar_card", "gst_in", "pan_card", "terms", "date", "order_number",
   "invoice_number", "cash_amount", "card_amount", "card_amt", "chq", "chq_amt", "online",
   "online_amt", "transaction_status", "manufacturing_status", "qty", "taxable_amount",
@@ -202,6 +204,10 @@ router.get("/lastManufacturingNumber", async (req, res) => {
 router.post("/save-manufacturing-details", upload.array("product_image", 10), async (req, res) => {
   let { orderDetails, oldItems = [], memberSchemes = [], salesNetAmount, advanceAmount, customerImage } = req.body;
 
+  // Edit mode: the form sends is_edit + the original number.
+  const isEdit = req.body.is_edit === true || req.body.is_edit === "true";
+  const editNo = isEdit ? String(req.body.original_order_number || "").trim() : "";
+
   try {
     if (typeof orderDetails === "string") orderDetails = JSON.parse(orderDetails);
     if (typeof oldItems === "string") oldItems = JSON.parse(oldItems);
@@ -219,13 +225,25 @@ router.post("/save-manufacturing-details", upload.array("product_image", 10), as
   const files = req.files || [];
   try {
     orderDetails.forEach((d, i) => {
+      // an existing image comes back as "/uploads/x.jpg" -> keep only the filename
+      d.product_image = stripUploads(d.product_image);
+
       if (files[i]) {
         d.product_image = files[i].filename;
       } else if (typeof d.imagePreview === "string" && d.imagePreview.startsWith("data:image")) {
         d.product_image = saveDataUrl(d.imagePreview);
         d.imagePreview = null;
-      } else if (typeof d.imagePreview === "string" && d.imagePreview.startsWith("blob:")) {
-        d.imagePreview = null; // a blob: URL means nothing to the server
+      } else if (
+        typeof d.imagePreview === "string" &&
+        (d.imagePreview.startsWith("blob:") ||
+          d.imagePreview.startsWith("http") ||
+          d.imagePreview.includes("/uploads/"))
+      ) {
+        // an already-stored image (or a blob: URL, which means nothing to the server)
+        if (!d.product_image && !d.imagePreview.startsWith("blob:")) {
+          d.product_image = stripUploads(d.imagePreview);
+        }
+        d.imagePreview = null;
       }
     });
   } catch (err) {
@@ -272,13 +290,35 @@ router.post("/save-manufacturing-details", upload.array("product_image", 10), as
     const toUpdate = orderDetails.filter((i) => i.id && existingSet.has(i.id));
     const toInsert = orderDetails.filter((i) => !(i.id && existingSet.has(i.id)));
 
-    // ---- 3) number: use the one on the form unless taken ----
-    const requested = String(orderDetails[0].order_number || "");
+    // ---- 3) number ----
+    // Edit  : new products are added to the SAME order (same number, same status/worker).
+    // Create: use the number on the form unless it is taken.
+    const requested = editNo || String(orderDetails[0].order_number || "");
     let newNumber = requested;
+    let inheritStatus = null;
+    let inheritWorker = null;
+
     if (toInsert.length) {
-      const [dup] = await conn.query("SELECT id FROM manufacturing_details WHERE order_number = ? LIMIT 1", [requested]);
-      if (!MF_REGEX.test(requested) || dup.length) {
-        newNumber = formatNumber((await getMaxNumber(conn)) + 1);
+      let handled = false;
+
+      if (editNo) {
+        const [ex] = await conn.query(
+          "SELECT manufacturing_status, worker_name FROM manufacturing_details WHERE order_number = ? ORDER BY id LIMIT 1",
+          [editNo]
+        );
+        if (ex.length) {
+          newNumber = editNo;
+          inheritStatus = ex[0].manufacturing_status || null;
+          inheritWorker = ex[0].worker_name || null;
+          handled = true;
+        }
+      }
+
+      if (!handled) {
+        const [dup] = await conn.query("SELECT id FROM manufacturing_details WHERE order_number = ? LIMIT 1", [requested]);
+        if (!MF_REGEX.test(requested) || dup.length) {
+          newNumber = formatNumber((await getMaxNumber(conn)) + 1);
+        }
       }
     }
 
@@ -301,6 +341,19 @@ router.post("/save-manufacturing-details", upload.array("product_image", 10), as
       customerImage: v(customerImage),
     };
 
+    // ---- 4b) edit: remove products that were deleted in the form ----
+    if (editNo) {
+      const keepIds = toUpdate.map((i) => i.id);
+      if (keepIds.length) {
+        await conn.query(
+          "DELETE FROM manufacturing_details WHERE order_number = ? AND id NOT IN (?)",
+          [editNo, keepIds]
+        );
+      } else {
+        await conn.query("DELETE FROM manufacturing_details WHERE order_number = ?", [editNo]);
+      }
+    }
+
     // ---- 5) updates ----
     for (const item of toUpdate) {
       const row = withPayment(buildRow(item, ctx), item, netBillAmount);
@@ -317,7 +370,8 @@ router.post("/save-manufacturing-details", upload.array("product_image", 10), as
       const rows = toInsert.map((item) => ({
         ...withPayment(buildRow(item, ctx), item, netBillAmount),
         order_number: newNumber,
-        manufacturing_status: item.manufacturing_status || "Pending",
+        manufacturing_status: inheritStatus || item.manufacturing_status || "Pending",
+        worker_name: inheritWorker || v(item.account_name),
       }));
       const cols = Object.keys(rows[0]);
       await conn.query(
@@ -327,6 +381,12 @@ router.post("/save-manufacturing-details", upload.array("product_image", 10), as
     }
 
     const relatedNumber = toInsert.length ? newNumber : requested;
+
+    // ---- 6b) edit: old items / schemes are re-saved from the form, so clear the old ones first ----
+    if (editNo) {
+      await conn.query("DELETE FROM manufacturing_old_items WHERE invoice_id = ?", [relatedNumber]);
+      await conn.query("DELETE FROM manufacturing_member_schemes WHERE invoice_id = ?", [relatedNumber]);
+    }
 
     // ---- 7) old items (URD purchase) ----
     if (oldItems.length) {
@@ -356,7 +416,7 @@ router.post("/save-manufacturing-details", upload.array("product_image", 10), as
             duration_months, paid_months, pending_months, pending_amount, paid_amount, schemes_total_amount)
          VALUES ?`,
         [memberSchemes.map((s) => [
-          v(s.id), s.invoice_id || relatedNumber, v(s.scheme), v(s.member_name), v(s.member_number),
+          v(s.id), relatedNumber, v(s.scheme), v(s.member_name), v(s.member_number),
           v(s.scheme_name), v(s.installments_paid), v(s.duration_months), v(s.paid_months),
           v(s.pending_months), v(s.pending_amount), v(s.paid_amount), schemesTotalAmount,
         ])]
@@ -453,10 +513,10 @@ router.get("/get/manufacturing-details", async (req, res) => {
 });
 
 // ------------------------------------------------------------------
-// STATUS  body: { order_number, manufacturing_status }
+// STATUS  body: { order_number, manufacturing_status, worker_name? }
 // ------------------------------------------------------------------
 router.put("/update-manufacturing-status", async (req, res) => {
-  const { order_number, manufacturing_status } = req.body;
+  const { order_number, manufacturing_status, worker_name } = req.body;
   if (!order_number || !manufacturing_status) {
     return res.status(400).json({ error: "order_number and manufacturing_status are required" });
   }
@@ -464,9 +524,19 @@ router.put("/update-manufacturing-status", async (req, res) => {
     return res.status(400).json({ error: `Status must be one of: ${STATUSES.join(", ")}` });
   }
   try {
+    const sets = ["manufacturing_status = ?"];
+    const params = [manufacturing_status];
+
+    // Receive from Workshop sends the worker -> keep it on every row of the order
+    if (worker_name) {
+      sets.push("worker_name = ?");
+      params.push(worker_name);
+    }
+    params.push(order_number);
+
     const [result] = await pool.query(
-      "UPDATE manufacturing_details SET manufacturing_status = ? WHERE order_number = ?",
-      [manufacturing_status, order_number]
+      `UPDATE manufacturing_details SET ${sets.join(", ")} WHERE order_number = ?`,
+      params
     );
     if (!result.affectedRows) return res.status(404).json({ error: "No record found with the given order_number" });
     res.status(200).json({ message: "Manufacturing status updated successfully" });
