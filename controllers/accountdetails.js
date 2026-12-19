@@ -223,81 +223,80 @@ const getAccountDetailsById = (req, res) => {
 
 // Controller to update an account detail
 // Update the updateAccountDetails function
+// BACKEND: replace updateAccountDetails in controllers/accountdetails.js with this.
+
 const updateAccountDetails = (req, res) => {
   const { id } = req.params;
   const data = req.body;
-  const newImages = req.files ? req.files.map(file => file.filename) : [];
+  const uploadDir = path.join(__dirname, '../uploads/');
+  const newImages = req.files ? req.files.map((file) => file.filename) : [];
 
-  // First get existing record
+  const removeFiles = (files) => {
+    files.forEach((img) => {
+      try {
+        const filePath = path.join(uploadDir, img);
+        if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+      } catch (e) {
+        console.error('Error deleting image:', img, e);
+      }
+    });
+  };
+
   accountDetailsModel.getAccountDetailsById(id, (err, existingRecord) => {
     if (err) {
+      removeFiles(newImages);
       console.error('Error fetching existing record:', err.message);
       return res.status(500).json({ message: 'Failed to fetch existing data', error: err.message });
     }
-    
+
     if (existingRecord.length === 0) {
+      removeFiles(newImages);
       return res.status(404).json({ message: 'Record not found' });
     }
-    
-    const existingImages = existingRecord[0].images ? existingRecord[0].images.split(',') : [];
-    let imagesToKeep = existingImages;
-    
-    // Handle image deletions if client sent imagesToKeep
-    if (req.body.imagesToKeep) {
+
+    const existingImages = existingRecord[0].images
+      ? existingRecord[0].images.split(',').filter(Boolean)
+      : [];
+
+    // Which existing images should stay?
+    // If the client sent imagesToKeep (even "[]"), follow it exactly.
+    // If it was not sent at all, keep everything (old behaviour).
+    let keptExisting = existingImages;
+    if (req.body.imagesToKeep !== undefined) {
       try {
         const keepList = JSON.parse(req.body.imagesToKeep);
-        imagesToKeep = existingImages.filter(img => keepList.includes(img));
+        if (Array.isArray(keepList)) {
+          keptExisting = existingImages.filter((img) => keepList.includes(img));
+        }
       } catch (e) {
         console.error('Error parsing imagesToKeep:', e);
-        // If parsing fails, keep all existing images
       }
     }
-    
-    // Add new images to the keep list
-    imagesToKeep = [...imagesToKeep, ...newImages];
-    
-    // Update data with combined images
-    data.images = imagesToKeep.join(',');
-    
-    // Perform the update
+
+    const imagesToDelete = existingImages.filter((img) => !keptExisting.includes(img));
+    const finalImages = [...keptExisting, ...newImages];
+
+    // '' becomes NULL in the model (data.images || null)
+    data.images = finalImages.join(',');
+
     accountDetailsModel.updateAccountDetails(id, data, (err, result) => {
       if (err) {
-        // Clean up newly uploaded files if DB operation fails
-        if (newImages.length > 0) {
-          const uploadDir = path.join(__dirname, '../uploads/');
-          newImages.forEach(img => {
-            try {
-              fs.unlinkSync(path.join(uploadDir, img));
-            } catch (e) {
-              console.error('Error cleaning up new image:', img, e);
-            }
-          });
-        }
-        
+        removeFiles(newImages); // DB failed -> discard freshly uploaded files
         console.error('Error updating data:', err.message);
         return res.status(500).json({ message: 'Failed to update data', error: err.message });
       }
-      
+
       if (result.affectedRows === 0) {
+        removeFiles(newImages);
         return res.status(404).json({ message: 'Record not found' });
       }
-      
-      // Delete images that were removed
-      const imagesToDelete = existingImages.filter(img => !imagesToKeep.includes(img));
-      if (imagesToDelete.length > 0) {
-        const uploadDir = path.join(__dirname, '../uploads/');
-        imagesToDelete.forEach(img => {
-          try {
-            fs.unlinkSync(path.join(uploadDir, img));
-          } catch (e) {
-            console.error('Error deleting image:', img, e);
-          }
-        });
-      }
-      
-      res.status(200).json({ 
+
+      // DB updated -> now delete removed files from disk
+      removeFiles(imagesToDelete);
+
+      res.status(200).json({
         message: 'Record updated successfully',
-        images: data.images
+        images: data.images,
       });
     });
   });
