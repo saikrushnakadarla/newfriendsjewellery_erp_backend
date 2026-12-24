@@ -168,6 +168,8 @@ const buildRow = (item, ctx) => ({
   original_piece_taxable_amt: sanitizeNumeric(item.original_piece_taxable_amt),
   customerImage: ctx.customerImage,
   size: v(item.size),
+   item_name: v(item.item_name),
+  estimated_weight: v(item.estimated_weight)
 });
 
 const withPayment = (row, item, netBillAmount) => {

@@ -15,4 +15,7 @@ router.get("/get-purchase-details/:invoice", purchaseController.getRepairDetails
 router.get("/purchase-details/:invoice", purchaseController.getAllRepairDetailsByInvoiceNumber);
 
 router.post("/update-remark", purchaseController.updateRemark);
+router.get("/purchase-normal-sold", purchaseController.getNormalSold);
+router.get("/purchase-karigar-qty", purchaseController.getKarigarQty);
+
 module.exports = router;

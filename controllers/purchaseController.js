@@ -349,6 +349,29 @@ const updateRemark = (req, res) => {
   });
 };
 
+const getNormalSold = (req, res) => {
+  purchaseModel.getNormalSold((err, result) => {
+    if (err) {
+      console.error("Error fetching normal sales:", err);
+      return res.status(500).json({ message: "Error fetching normal sales" });
+    }
+    res.json(result);
+  });
+};
+
+
+const getKarigarQty = (req, res) => {
+  purchaseModel.getKarigarQty((err, result) => {
+    if (err) {
+      console.error("Error fetching karigar qty:", err);
+      return res.status(500).json({ message: "Error fetching karigar qty" });
+    }
+    res.json(result);
+  });
+};
+
+
+
 module.exports = {
   updatePurchase,
   savePurchase,
@@ -359,5 +382,7 @@ module.exports = {
   getAllUniquePurchaseDetails,
   getRepairDetailsByInvoiceNumber,
   getAllRepairDetailsByInvoiceNumber,
-  updateRemark
+  updateRemark,
+  getNormalSold,
+   getKarigarQty
 };

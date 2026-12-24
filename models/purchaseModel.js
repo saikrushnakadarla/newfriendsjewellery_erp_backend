@@ -603,6 +603,111 @@ const updateRemark = (productId, remark, callback) => {
 };
 
 
+// Untagged (normal gold) sales, allocated to the oldest purchase first
+const getNormalSold = (callback) => {
+  const purchaseSql = `
+    SELECT p.id, p.product_id, p.gross_weight,
+      COALESCE((SELECT SUM(t.Gross_Weight) FROM opening_tags_entry t
+                WHERE t.tag_id = p.tag_id AND t.product_id = p.product_id), 0) AS tagged_wt
+    FROM purchases p
+    WHERE p.Pricing = 'By Weight'
+    ORDER BY p.bill_date, p.id`;
+
+  const salesSql = `
+    SELECT product_id, SUM(CAST(gross_weight AS DECIMAL(12,3))) AS sold
+    FROM repair_details
+    WHERE (opentag_id IS NULL OR opentag_id = 0)
+      AND pricing = 'By Weight'
+      AND transaction_status IN ('Sales', 'ConvertedInvoice')
+      AND COALESCE(status, '') <> 'Sale Returned'
+    GROUP BY product_id`;
+
+  db.query(purchaseSql, (err, purchases) => {
+    if (err) return callback(err);
+
+    db.query(salesSql, (salesErr, sales) => {
+      if (salesErr) return callback(salesErr);
+
+      const remaining = {};
+      sales.forEach((s) => {
+        remaining[s.product_id] = Number(s.sold) || 0;
+      });
+
+      const result = {};
+      purchases.forEach((p) => {
+        const untagged = Math.max(0, Number(p.gross_weight) - Number(p.tagged_wt));
+        const used = Math.min(untagged, remaining[p.product_id] || 0);
+        result[p.id] = Number(used.toFixed(3));
+        if (used > 0) remaining[p.product_id] -= used;
+      });
+
+      callback(null, result);
+    });
+  });
+};
+
+
+// Weight given to workers: tagged items go to their own purchase,
+// untagged weight goes to the oldest purchase first (after normal sales)
+const getKarigarQty = (callback) => {
+  getNormalSold((soldErr, normalSold) => {
+    if (soldErr) return callback(soldErr);
+
+    const purchaseSql = `
+      SELECT p.id, p.product_id, p.tag_id, p.gross_weight,
+        COALESCE((SELECT SUM(t.Gross_Weight) FROM opening_tags_entry t
+                  WHERE t.tag_id = p.tag_id AND t.product_id = p.product_id), 0) AS tagged_wt
+      FROM purchases p
+      WHERE p.Pricing = 'By Weight'
+      ORDER BY p.bill_date, p.id`;
+
+    const issuedSql = `
+      SELECT m.product_id, t.tag_id, SUM(CAST(m.gross_weight AS DECIMAL(12,3))) AS weight
+      FROM manufacturing_details m
+      LEFT JOIN opening_tags_entry t ON t.opentag_id = m.opentag_id
+      WHERE COALESCE(m.manufacturing_status, '') <> 'Cancelled'
+      GROUP BY m.product_id, t.tag_id`;
+
+    db.query(purchaseSql, (err, purchases) => {
+      if (err) return callback(err);
+
+      db.query(issuedSql, (issuedErr, issued) => {
+        if (issuedErr) return callback(issuedErr);
+
+        const tagged = {};
+        const untagged = {};
+        issued.forEach((r) => {
+          const weight = Number(r.weight) || 0;
+          if (r.tag_id) tagged[`${r.product_id}|${r.tag_id}`] = weight;
+          else untagged[r.product_id] = (untagged[r.product_id] || 0) + weight;
+        });
+
+        const result = {};
+        purchases.forEach((p) => {
+          const key = `${p.product_id}|${p.tag_id}`;
+          const fromTag = Math.min(Number(p.tagged_wt) || 0, tagged[key] || 0);
+          if (fromTag > 0) tagged[key] -= fromTag;
+
+          const free = Math.max(
+            0,
+            Number(p.gross_weight) - Number(p.tagged_wt) - (normalSold[p.id] || 0)
+          );
+          const fromFree = Math.min(free, untagged[p.product_id] || 0);
+          if (fromFree > 0) untagged[p.product_id] -= fromFree;
+
+          result[p.id] = {
+            total: Number((fromTag + fromFree).toFixed(3)),
+            untagged: Number(fromFree.toFixed(3)),
+          };
+        });
+
+        callback(null, result);
+      });
+    });
+  });
+};
+
+
 
 module.exports = {
   insertPurchase,
@@ -616,5 +721,7 @@ module.exports = {
   getAllRepairDetailsByInvoiceNumber,
   insertStoneDetails,
   checkInvoiceExists,
-  updateRemark
+  updateRemark,
+  getNormalSold,
+  getKarigarQty
 };
