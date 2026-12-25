@@ -16,6 +16,7 @@ const pool = db.promise();
 const PREFIX = "MF";
 const WORKER_ACCOUNT_GROUP = "Employee Compensation";
 const STATUSES = ["Pending", "In Progress", "Completed", "Delivered", "Cancelled"];
+const LOCKED_STATUSES = ["Completed", "Delivered", "Cancelled"];
 
 // Orders marks opening_tags_entry rows as 'Reserved' when an order is saved.
 // Manufacturing leaves stock alone by default. Set to true to behave exactly like Orders.
@@ -168,8 +169,8 @@ const buildRow = (item, ctx) => ({
   original_piece_taxable_amt: sanitizeNumeric(item.original_piece_taxable_amt),
   customerImage: ctx.customerImage,
   size: v(item.size),
-   item_name: v(item.item_name),
-  estimated_weight: v(item.estimated_weight)
+  item_name: v(item.item_name),
+  estimated_weight: v(item.estimated_weight),
 });
 
 const withPayment = (row, item, netBillAmount) => {
@@ -292,6 +293,18 @@ router.post("/save-manufacturing-details", upload.array("product_image", 10), as
     const toUpdate = orderDetails.filter((i) => i.id && existingSet.has(i.id));
     const toInsert = orderDetails.filter((i) => !(i.id && existingSet.has(i.id)));
 
+    // ---- 2b) a received item cannot get a gross weight below what was received ----
+    for (const item of toUpdate) {
+      const [[old]] = await conn.query(
+        "SELECT receiving_item_wt FROM manufacturing_details WHERE id = ?",
+        [item.id]
+      );
+      if (old.receiving_item_wt !== null && num(item.gross_weight) < num(old.receiving_item_wt)) {
+        await conn.rollback();
+        return res.status(400).json({ message: "Gross Wt cannot be less than the weight already received" });
+      }
+    }
+
     // ---- 3) number ----
     // Edit  : new products are added to the SAME order (same number, same status/worker).
     // Create: use the number on the form unless it is taken.
@@ -309,6 +322,13 @@ router.post("/save-manufacturing-details", upload.array("product_image", 10), as
           [editNo]
         );
         if (ex.length) {
+          // a new item in a closed order could never be received
+          if (LOCKED_STATUSES.includes(ex[0].manufacturing_status)) {
+            await conn.rollback();
+            return res.status(400).json({
+              message: `${editNo} is ${ex[0].manufacturing_status}. Create a new manufacturing for new items.`,
+            });
+          }
           newNumber = editNo;
           inheritStatus = ex[0].manufacturing_status || null;
           inheritWorker = ex[0].worker_name || null;
@@ -383,6 +403,13 @@ router.post("/save-manufacturing-details", upload.array("product_image", 10), as
     }
 
     const relatedNumber = toInsert.length ? newNumber : requested;
+
+    // keep Return Wt correct if the gross weight of a received item was edited
+    await conn.query(
+      `UPDATE manufacturing_details SET receiving_return_wt = gross_weight - receiving_item_wt
+       WHERE order_number = ? AND receiving_item_wt IS NOT NULL`,
+      [relatedNumber]
+    );
 
     // ---- 6b) edit: old items / schemes are re-saved from the form, so clear the old ones first ----
     if (editNo) {
@@ -547,6 +574,149 @@ router.put("/update-manufacturing-status", async (req, res) => {
     res.status(500).json({ error: "Failed to update manufacturing status" });
   }
 });
+
+// ------------------------------------------------------------------
+// RECEIVE one item  body: { receiving_item_wt, worker_name? }
+// ------------------------------------------------------------------
+router.put("/receive-manufacturing-item/:id", async (req, res) => {
+  const received = parseFloat(req.body.receiving_item_wt);
+  const { worker_name } = req.body;
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+
+    const [[item]] = await conn.query(
+      `SELECT order_number, gross_weight, receiving_item_wt, manufacturing_status
+       FROM manufacturing_details WHERE id = ? FOR UPDATE`,
+      [req.params.id]
+    );
+
+    let error = "";
+    if (!item) error = "Item not found";
+    else if (item.receiving_item_wt !== null) error = "This item is already received";
+    else if (LOCKED_STATUSES.includes(item.manufacturing_status))
+      error = `This manufacturing is already ${item.manufacturing_status}`;
+    else if (!(received > 0) || received > Number(item.gross_weight))
+      error = "Receiving weight must be more than 0 and not more than given gross weight";
+
+    if (error) {
+      await conn.rollback();
+      return res.status(400).json({ message: error });
+    }
+
+    const returnWt = (Number(item.gross_weight) - received).toFixed(3);
+    await conn.query(
+      "UPDATE manufacturing_details SET receiving_item_wt = ?, receiving_return_wt = ? WHERE id = ?",
+      [received, returnWt, req.params.id]
+    );
+
+    const [[{ pending }]] = await conn.query(
+      "SELECT COUNT(*) AS pending FROM manufacturing_details WHERE order_number = ? AND receiving_item_wt IS NULL",
+      [item.order_number]
+    );
+    await conn.query(
+      "UPDATE manufacturing_details SET manufacturing_status = ?, worker_name = COALESCE(?, worker_name) WHERE order_number = ?",
+      [pending ? "In Progress" : "Completed", worker_name || null, item.order_number]
+    );
+
+    await conn.commit();
+    res.json({ receiving_return_wt: returnWt, order_completed: !pending });
+  } catch (err) {
+    await conn.rollback();
+    console.error("receive-manufacturing-item error:", err);
+    res.status(500).json({ message: "Failed to save received weight" });
+  } finally {
+    conn.release();
+  }
+});
+
+// ------------------------------------------------------------------
+// EDIT (PUT) or DELETE one item that has not been received yet
+// PUT body: { qty, gross_weight }
+// ------------------------------------------------------------------
+const changeItem = async (req, res) => {
+  const isDelete = req.method === "DELETE";
+  const conn = await pool.getConnection();
+  const fail = async (message) => {
+    await conn.rollback();
+    res.status(400).json({ message });
+  };
+  try {
+    await conn.beginTransaction();
+
+    const [[item]] = await conn.query(
+      "SELECT * FROM manufacturing_details WHERE id = ? FOR UPDATE",
+      [req.params.id]
+    );
+    if (!item) return await fail("Item not found");
+    if (item.receiving_item_wt !== null) return await fail("This item is already received");
+    if (LOCKED_STATUSES.includes(item.manufacturing_status)) {
+      return await fail(`This manufacturing is already ${item.manufacturing_status}`);
+    }
+    const orderNo = item.order_number;
+
+    if (isDelete) {
+      const [[{ total }]] = await conn.query(
+        "SELECT COUNT(*) AS total FROM manufacturing_details WHERE order_number = ?",
+        [orderNo]
+      );
+      if (total <= 1) {
+        return await fail("This is the only item. Delete the whole order from the table instead.");
+      }
+      await conn.query("DELETE FROM manufacturing_details WHERE id = ?", [item.id]);
+    } else {
+      const qty = parseInt(req.body.qty, 10);
+      const gross = parseFloat(req.body.gross_weight);
+      if (!(qty >= 1) || !(gross > num(item.stone_weight))) {
+        return await fail("Invalid Pcs or Gross Weight");
+      }
+      const net = (gross - num(item.stone_weight)).toFixed(3);
+      const charges = (num(item.mc_per_gram) * (item.mc_on === "Per Piece" ? qty : net)).toFixed(2);
+      await conn.query(
+        `UPDATE manufacturing_details SET qty = ?, gross_weight = ?, weight_bw = ?, total_weight_av = ?,
+           making_charges = ?, total_price = ?, original_total_price = ? WHERE id = ?`,
+        [qty, gross, net, net, charges, charges, charges, item.id]
+      );
+    }
+
+    // recalculate the order totals
+    const [rows] = await conn.query("SELECT * FROM manufacturing_details WHERE order_number = ?", [orderNo]);
+    const taxable = rows.reduce(
+      (s, i) => s + num(i.stone_price) + num(i.making_charges) + num(i.rate_amt) + num(i.hm_charges) - num(i.disscount), 0);
+    const tax = rows.reduce((s, i) => s + num(i.tax_amt), 0);
+    const h = rows[0];
+    const bill = Math.round(
+      taxable + tax -
+        (num(h.old_exchange_amt) + num(h.scheme_amt) + num(h.sale_return_amt) + num(h.advance_amt))
+    );
+    await conn.query(
+      `UPDATE manufacturing_details SET taxable_amount = ?, tax_amount = ?, net_amount = ?,
+         net_bill_amount = ?, bal_amt = ? - COALESCE(paid_amt, 0) WHERE order_number = ?`,
+      [taxable, tax, taxable + tax, bill, bill, orderNo]
+    );
+
+    // deleting the last pending item completes the order
+    const completed = rows.every((r) => r.receiving_item_wt !== null);
+    if (completed) {
+      await conn.query(
+        "UPDATE manufacturing_details SET manufacturing_status = 'Completed' WHERE order_number = ?",
+        [orderNo]
+      );
+    }
+
+    await conn.commit();
+    res.json({ order_completed: completed });
+  } catch (err) {
+    await conn.rollback();
+    console.error("manufacturing-item error:", err);
+    res.status(500).json({ message: "Failed to change the item" });
+  } finally {
+    conn.release();
+  }
+};
+
+router.put("/manufacturing-item/:id", changeItem);
+router.delete("/manufacturing-item/:id", changeItem);
 
 // ------------------------------------------------------------------
 // DELETE a whole manufacturing (rows + old items + schemes)

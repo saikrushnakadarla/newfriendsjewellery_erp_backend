@@ -226,6 +226,7 @@ const updateOpeningTag = (req, res) => {
     });
 };
 
+// Replace the whole deleteOpeningTag function in openingTagsController.js with this
 const deleteOpeningTag = (req, res) => {
     const { opentag_id } = req.params;
     const id = parseInt(opentag_id, 10);
@@ -252,11 +253,8 @@ const deleteOpeningTag = (req, res) => {
         const { product_id, tag_id, Gross_Weight, PCode_BarCode } = result[0];
 
         const formattedTagId = typeof tag_id === "number" ? tag_id.toString() : tag_id;
-        const formattedProductId = parseInt(product_id, 10);
-
-        if (isNaN(formattedProductId)) {
-            return res.status(400).json({ error: "Invalid product_id" });
-        }
+        // 0 for rows without a product_id, so they can still be deleted
+        const formattedProductId = parseInt(product_id, 10) || 0;
 
         const updateValuesQuery = `
             UPDATE updated_values_table 
