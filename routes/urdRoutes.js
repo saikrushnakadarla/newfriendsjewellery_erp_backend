@@ -11,4 +11,8 @@ router.get('/get-purchases', urdPurchaseController.getUrdPurchases);
 router.get("/lastURDPurchaseNumber", urdPurchaseController.getLastURDPurchaseNumber);
 router.delete('/delete/:urdpurchase_number', urdPurchaseController.deleteUrdPurchase);
 router.put("/api/urd-purchase/:urdPurchaseNumber", urdPurchaseController.updateUrdPurchaseDetails);
+router.put(
+  "/api/urd-purchase/melting/:urdPurchaseNumber",
+  urdPurchaseController.updateMeltingDetails
+);
 module.exports = router;

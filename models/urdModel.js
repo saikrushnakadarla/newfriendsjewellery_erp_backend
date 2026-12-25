@@ -40,6 +40,42 @@ const insertUrdPurchaseDetail = (customerDetails, item, callback) => {
   ], callback);
 };
 
+// const getAllPurchases = (callback) => {
+//   const query = `
+//     SELECT 
+//       urd.customer_id, 
+//       urd.account_name, 
+//       urd.mobile, 
+//       urd.email, 
+//       urd.address1, 
+//       urd.address2, 
+//       urd.city, 
+//       urd.state, 
+//       urd.state_code, 
+//       urd.aadhar_card, 
+//       urd.gst_in, 
+//       urd.pan_card, 
+//       urd.date, 
+//       urd.urdpurchase_number, 
+//       urd.product_id, 
+//       urd.product_name, 
+//       urd.metal, 
+//       urd.purity, 
+//       urd.hsn_code, 
+//       urd.gross, 
+//       urd.dust, 
+//       urd.touch_percent, 
+//       urd.ml_percent, 
+//       urd.eqt_wt, 
+//       urd.remarks, 
+//       urd.rate, 
+//       urd.total_amount
+//     FROM urd_purchase_details urd
+//     ORDER BY urd.date DESC`;
+
+//   db.query(query, callback);
+// };
+
 const getAllPurchases = (callback) => {
   const query = `
     SELECT 
@@ -69,7 +105,9 @@ const getAllPurchases = (callback) => {
       urd.eqt_wt, 
       urd.remarks, 
       urd.rate, 
-      urd.total_amount
+      urd.total_amount,
+      urd.after_melting_pure_value,
+      urd.category
     FROM urd_purchase_details urd
     ORDER BY urd.date DESC`;
 
@@ -165,6 +203,22 @@ const updateUrdPurchase = (urdPurchaseNumber, data, callback) => {
 };
 
 
+const updateMeltingDetails = (urdPurchaseNumber, data, callback) => {
+  const { after_melting_pure_value, category } = data;
+
+  const query = `
+    UPDATE urd_purchase_details 
+    SET after_melting_pure_value = ?, category = ?
+    WHERE urdpurchase_number = ?
+  `;
+
+  db.query(
+    query,
+    [after_melting_pure_value, category, urdPurchaseNumber],
+    callback
+  );
+};
+
 
 // Delete purchase details from the database
 const deleteUrdPurchaseDetail = (urdpurchase_number, callback) => {
@@ -173,4 +227,4 @@ const deleteUrdPurchaseDetail = (urdpurchase_number, callback) => {
 };
 
 
-module.exports = { insertUrdPurchaseDetail,getAllPurchases,getLastURDPurchaseNumber,updateUrdPurchase, deleteUrdPurchaseDetail };
+module.exports = {updateMeltingDetails, insertUrdPurchaseDetail,getAllPurchases,getLastURDPurchaseNumber,updateUrdPurchase, deleteUrdPurchaseDetail };

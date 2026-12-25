@@ -1,5 +1,5 @@
 const { insertUrdPurchaseDetail,getAllPurchases, updateUrdPurchase, 
-  deleteUrdPurchaseDetail  } = require('../models/urdModel');
+  deleteUrdPurchaseDetail, updateMeltingDetails: updateMeltingDetailsModel  } = require('../models/urdModel');
 
 const saveUrdPurchase = (req, res) => {
 
@@ -116,6 +116,44 @@ const deleteUrdPurchase = (req, res) => {
 
     res.status(200).json({ message: 'URD purchase deleted successfully.' });
   });
+}; 
+
+
+const updateMeltingDetails = (req, res) => {
+  const urdPurchaseNumber = req.params.urdPurchaseNumber;
+
+  if (!req.body) {
+    return res.status(400).json({ message: "Request body is required" });
+  }
+
+  const { after_melting_pure_value, category } = req.body;
+
+  if (!after_melting_pure_value || !category) {
+    return res.status(400).json({
+      message: "after_melting_pure_value and category are required",
+    });
+  }
+
+  updateMeltingDetailsModel(
+    urdPurchaseNumber,
+    { after_melting_pure_value, category },
+    (err, result) => {
+      if (err) {
+        console.error("Error updating melting details:", err);
+        return res
+          .status(500)
+          .json({ message: "Database error occurred", error: err });
+      }
+
+      if (result.affectedRows === 0) {
+        return res
+          .status(404)
+          .json({ message: "Purchase record not found for melting update" });
+      }
+
+      res.status(200).json({ message: "Melting details updated successfully" });
+    }
+  );
 };
 
-module.exports = { saveUrdPurchase,getUrdPurchases,getLastURDPurchaseNumber,updateUrdPurchaseDetails, deleteUrdPurchase };
+module.exports = {updateMeltingDetails, saveUrdPurchase,getUrdPurchases,getLastURDPurchaseNumber,updateUrdPurchaseDetails, deleteUrdPurchase };
