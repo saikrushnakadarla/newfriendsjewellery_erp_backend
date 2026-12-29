@@ -32,7 +32,7 @@ const updatePurchase = (formData) => {
       cut = ?, color = ?, clarity = ?, carat_wt = ?, stone_price = ?, 
       final_stone_amount = ?, balance_after_receipt = ?, balWt_after_payment = ?, 
       paid_by = ?, bal_wt_amt = ?, other_charges = ?, overall_taxableAmt = ?, 
-      overall_taxAmt = ?, overall_netAmt = ?, overall_hmCharges = ?, tag_id = ?, discount_amt = ?, final_amt = ?
+      overall_taxAmt = ?, overall_netAmt = ?, overall_hmCharges = ?, tag_id = ?, discount_amt = ?, final_amt = ?, stock_type = ?
     WHERE invoice = ? AND id = ?
   `;
 
@@ -125,6 +125,7 @@ const updatePurchase = (formData) => {
     formatValue(formData.tag_id),
     formatValue(formData.discount_amt),
     formatValue(formData.final_amt),
+     formData.stock_type || null, 
     formatValue(formData.invoice),
     formatValue(formData.id)
   ];
@@ -174,8 +175,8 @@ const insertPurchase = (formData) => {
       wastage_wt, Making_Charges_On, Making_Charges_Value, total_mc, total_pure_wt, paid_pure_weight, balance_pure_weight, rate, 
       total_amount, tax_slab, tax_amt, net_amt, rate_cut, rate_cut_wt, rate_cut_amt, paid_amount, balance_amount, hm_charges, charges, remarks, 
       cut, color, clarity, carat_wt, stone_price, final_stone_amount, balance_after_receipt, balWt_after_payment, paid_by, bal_wt_amt,
-      other_charges, overall_taxableAmt, overall_taxAmt, overall_netAmt, overall_hmCharges, tag_id, discount_amt, final_amt
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      other_charges, overall_taxableAmt, overall_taxAmt, overall_netAmt, overall_hmCharges, tag_id, discount_amt, final_amt, stock_type
+    ) VALUES (${Array(65).fill("?").join(", ")})
   `;
 
   const insertRateCutQuery = `
@@ -229,7 +230,6 @@ const insertPurchase = (formData) => {
     formatNumericValue(formData.invoice),
     formatNumericValue(formData.bill_no),
     formatNumericValue(formData.date),
-    // formatNumericValue(formData.bill_date),
     formatDateValue(formData.bill_date),
     formatNumericValue(formData.due_date),
     formatNumericValue(formData.Pricing),
@@ -286,6 +286,7 @@ const insertPurchase = (formData) => {
     formatValue(formData.tag_id),
     formatValue(formData.discount_amt),
     formatValue(formData.final_amt),
+    formData.stock_type || null
   ];
 
   return new Promise((resolve, reject) => {
@@ -319,7 +320,7 @@ const insertPurchase = (formData) => {
           formatValue(formData.total_pure_wt),
           formatValue(formData.rate_cut_wt),
           formatValue(formData.rate_cut),
-          formatValue(rateCutAmt), // Updated to consider Pricing == "By fixed"
+          formatValue(rateCutAmt),
           formatValue(formData.paid_amount),
           formatValue(formData.balance_amount),
           paidWt,
@@ -405,7 +406,7 @@ const getByInvoiceNumber = (invoiceNumber, callback) => {
       wastage_wt, Making_Charges_On, Making_Charges_Value, total_mc, total_pure_wt, paid_pure_weight, balance_pure_weight, rate, 
       total_amount, tax_slab, tax_amt, net_amt, rate_cut, rate_cut_wt, paid_amount, balance_amount, hm_charges, charges, remarks, 
       cut, color, clarity, carat_wt, stone_price, final_stone_amount, balance_after_receipt, balWt_after_payment, paid_amt, paid_wt, paid_by, bal_wt_amt,
-      other_charges, Pricing, overall_taxableAmt, overall_taxAmt, overall_netAmt, overall_hmCharges, tag_id, discount_amt, final_amt, claim_remark
+      other_charges, Pricing, overall_taxableAmt, overall_taxAmt, overall_netAmt, overall_hmCharges, tag_id, discount_amt, final_amt, claim_remark, stock_type
     FROM purchases
     WHERE invoice = ?
   `;

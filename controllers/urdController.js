@@ -126,7 +126,7 @@ const updateMeltingDetails = (req, res) => {
     return res.status(400).json({ message: "Request body is required" });
   }
 
-  const { after_melting_pure_value, category } = req.body;
+  const { after_melting_pure_value, category, stock_type } = req.body;
 
   if (!after_melting_pure_value || !category) {
     return res.status(400).json({
@@ -136,7 +136,7 @@ const updateMeltingDetails = (req, res) => {
 
   updateMeltingDetailsModel(
     urdPurchaseNumber,
-    { after_melting_pure_value, category },
+    { after_melting_pure_value, category, stock_type },
     (err, result) => {
       if (err) {
         console.error("Error updating melting details:", err);

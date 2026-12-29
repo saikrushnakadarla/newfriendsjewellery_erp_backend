@@ -215,6 +215,7 @@ const getRepairDetailsByInvoiceNumber = (req, res) => {
       discount_amt: row.discount_amt,
       final_amt: row.final_amt,
       claim_remark: row.claim_remark,
+      stock_type: row.stock_type     // new
     }));
 
     res.json({ uniqueData, repeatedData });
