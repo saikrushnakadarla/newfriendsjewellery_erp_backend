@@ -100,32 +100,48 @@ const addOpeningTag = (data, callback) => {
       insertEntries.push(newData);
     }
 
-    const sql =
-      `INSERT INTO opening_tags_entry (
-          tag_id, product_id,  account_name,
-          invoice, Pricing, cut, color, clarity, subcategory_id, sub_category, design_master, Prefix, category, Purity, metal_type, 
-          PCode_BarCode, Gross_Weight, Stones_Weight, deduct_st_Wt, Stones_Price, WastageWeight, HUID_No, Wastage_On, Wastage_Percentage,
-          Weight_BW, MC_Per_Gram, Making_Charges_On, TotalWeight_AW, Making_Charges, rate, tax, tax_amt, total_price, Status, Source, Stock_Point, pieace_cost, product_Name,
-          making_on, selling_price, dropdown, qr_status, stone_price_per_carat, pur_Gross_Weight, pur_Stones_Weight, pur_deduct_st_Wt,
-          pur_stone_price_per_carat, pur_Stones_Price, pur_Weight_BW, pur_Making_Charges_On, pur_MC_Per_Gram, pur_Making_Charges, 
-          pur_Wastage_On, pur_Wastage_Percentage, pur_WastageWeight, pur_TotalWeight_AW, tag_weight, size, pcs, image, tax_percent,
-          mrp_price, total_pcs_cost, pur_rate_cut, pur_Purity, pur_purityPercentage, printing_purity
-        ) VALUES ?`;
+const sql =
+  `INSERT INTO opening_tags_entry (
+      tag_id, product_id,  account_name,
+      invoice, urdpurchase_id, Pricing, cut, color, clarity, subcategory_id, sub_category, design_master, Prefix, category, Purity, metal_type, 
+      PCode_BarCode, Gross_Weight, Stones_Weight, deduct_st_Wt, Stones_Price, WastageWeight, HUID_No, Wastage_On, Wastage_Percentage,
+      Weight_BW, MC_Per_Gram, Making_Charges_On, TotalWeight_AW, Making_Charges, rate, tax, tax_amt, total_price, Status, Source, Stock_Point, pieace_cost, product_Name,
+      making_on, selling_price, dropdown, qr_status, stone_price_per_carat, pur_Gross_Weight, pur_Stones_Weight, pur_deduct_st_Wt,
+      pur_stone_price_per_carat, pur_Stones_Price, pur_Weight_BW, pur_Making_Charges_On, pur_MC_Per_Gram, pur_Making_Charges, 
+      pur_Wastage_On, pur_Wastage_Percentage, pur_WastageWeight, pur_TotalWeight_AW, tag_weight, size, pcs, image, tax_percent,
+      mrp_price, total_pcs_cost, pur_rate_cut, pur_Purity, pur_purityPercentage, printing_purity
+    ) VALUES ?`;
+
+    // const values = insertEntries.map(entry => [
+    //   entry.tag_id, entry.product_id, entry.account_name,
+    //   entry.invoice, entry.Pricing, entry.cut, entry.color, entry.clarity, entry.subcategory_id, entry.sub_category, entry.design_master, 
+    //   entry.Prefix, entry.category, entry.Purity, entry.metal_type, entry.PCode_BarCode, entry.Gross_Weight, entry.Stones_Weight, 
+    //   entry.deduct_st_Wt, entry.Stones_Price, entry.WastageWeight, entry.HUID_No, entry.Wastage_On, entry.Wastage_Percentage, 
+    //   entry.Weight_BW, entry.MC_Per_Gram, entry.Making_Charges_On, entry.TotalWeight_AW, entry.Making_Charges, entry.rate, entry.tax, 
+    //   entry.tax_amt,entry.total_price, entry.Status, 
+    //   entry.Source, entry.Stock_Point, entry.pieace_cost, entry.product_Name, entry.making_on, entry.selling_price, entry.dropdown, 
+    //   entry.qr_status, entry.stone_price_per_carat,entry.pur_Gross_Weight, entry.pur_Stones_Weight, entry.pur_deduct_st_Wt, 
+    //   entry.pur_stone_price_per_carat, entry.pur_Stones_Price, entry.pur_Weight_BW, entry.pur_Making_Charges_On, entry.pur_MC_Per_Gram,
+    //   entry.pur_Making_Charges, entry.pur_Wastage_On, entry.pur_Wastage_Percentage, entry.pur_WastageWeight, entry.pur_TotalWeight_AW, 
+    //   entry.tag_weight, entry.size, entry.pcs, entry.image, entry.tax_percent, entry.mrp_price, entry.total_pcs_cost, entry.pur_rate_cut, 
+    //   entry.pur_Purity, entry.pur_purityPercentage, entry.printing_purity
+    // ]); 
+
 
     const values = insertEntries.map(entry => [
-      entry.tag_id, entry.product_id, entry.account_name,
-      entry.invoice, entry.Pricing, entry.cut, entry.color, entry.clarity, entry.subcategory_id, entry.sub_category, entry.design_master, 
-      entry.Prefix, entry.category, entry.Purity, entry.metal_type, entry.PCode_BarCode, entry.Gross_Weight, entry.Stones_Weight, 
-      entry.deduct_st_Wt, entry.Stones_Price, entry.WastageWeight, entry.HUID_No, entry.Wastage_On, entry.Wastage_Percentage, 
-      entry.Weight_BW, entry.MC_Per_Gram, entry.Making_Charges_On, entry.TotalWeight_AW, entry.Making_Charges, entry.rate, entry.tax, 
-      entry.tax_amt,entry.total_price, entry.Status, 
-      entry.Source, entry.Stock_Point, entry.pieace_cost, entry.product_Name, entry.making_on, entry.selling_price, entry.dropdown, 
-      entry.qr_status, entry.stone_price_per_carat,entry.pur_Gross_Weight, entry.pur_Stones_Weight, entry.pur_deduct_st_Wt, 
-      entry.pur_stone_price_per_carat, entry.pur_Stones_Price, entry.pur_Weight_BW, entry.pur_Making_Charges_On, entry.pur_MC_Per_Gram,
-      entry.pur_Making_Charges, entry.pur_Wastage_On, entry.pur_Wastage_Percentage, entry.pur_WastageWeight, entry.pur_TotalWeight_AW, 
-      entry.tag_weight, entry.size, entry.pcs, entry.image, entry.tax_percent, entry.mrp_price, entry.total_pcs_cost, entry.pur_rate_cut, 
-      entry.pur_Purity, entry.pur_purityPercentage, entry.printing_purity
-    ]);
+  entry.tag_id, entry.product_id, entry.account_name,
+  entry.invoice, entry.urdpurchase_id, entry.Pricing, entry.cut, entry.color, entry.clarity, entry.subcategory_id, entry.sub_category, entry.design_master, 
+  entry.Prefix, entry.category, entry.Purity, entry.metal_type, entry.PCode_BarCode, entry.Gross_Weight, entry.Stones_Weight, 
+  entry.deduct_st_Wt, entry.Stones_Price, entry.WastageWeight, entry.HUID_No, entry.Wastage_On, entry.Wastage_Percentage, 
+  entry.Weight_BW, entry.MC_Per_Gram, entry.Making_Charges_On, entry.TotalWeight_AW, entry.Making_Charges, entry.rate, entry.tax, 
+  entry.tax_amt,entry.total_price, entry.Status, 
+  entry.Source, entry.Stock_Point, entry.pieace_cost, entry.product_Name, entry.making_on, entry.selling_price, entry.dropdown, 
+  entry.qr_status, entry.stone_price_per_carat,entry.pur_Gross_Weight, entry.pur_Stones_Weight, entry.pur_deduct_st_Wt, 
+  entry.pur_stone_price_per_carat, entry.pur_Stones_Price, entry.pur_Weight_BW, entry.pur_Making_Charges_On, entry.pur_MC_Per_Gram,
+  entry.pur_Making_Charges, entry.pur_Wastage_On, entry.pur_Wastage_Percentage, entry.pur_WastageWeight, entry.pur_TotalWeight_AW, 
+  entry.tag_weight, entry.size, entry.pcs, entry.image, entry.tax_percent, entry.mrp_price, entry.total_pcs_cost, entry.pur_rate_cut, 
+  entry.pur_Purity, entry.pur_purityPercentage, entry.printing_purity
+]);
 
     db.query(sql, [values], (err, result) => {
       if (err) return callback(err);
