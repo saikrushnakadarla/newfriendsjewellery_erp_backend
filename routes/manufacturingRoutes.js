@@ -171,6 +171,7 @@ const buildRow = (item, ctx) => ({
   size: v(item.size),
   item_name: v(item.item_name),
   estimated_weight: v(item.estimated_weight),
+  delivery_date: v(item.delivery_date),
 });
 
 const withPayment = (row, item, netBillAmount) => {
@@ -667,14 +668,15 @@ const changeItem = async (req, res) => {
     } else {
       const qty = parseInt(req.body.qty, 10);
       const gross = parseFloat(req.body.gross_weight);
-      if (!(qty >= 1) || !(gross > num(item.stone_weight))) {
+      if (!(qty >= 1) || !(gross > 0)) {
         return await fail("Invalid Pcs or Gross Weight");
       }
-      const net = (gross - num(item.stone_weight)).toFixed(3);
-      const charges = (num(item.mc_per_gram) * (item.mc_on === "Per Piece" ? qty : net)).toFixed(2);
+      const net = gross.toFixed(3);
+      const charges = (num(item.mc_per_gram) * (item.mc_on === "Per Piece" ? qty : gross)).toFixed(2);
       await conn.query(
-        `UPDATE manufacturing_details SET qty = ?, gross_weight = ?, weight_bw = ?, total_weight_av = ?,
-           making_charges = ?, total_price = ?, original_total_price = ? WHERE id = ?`,
+        `UPDATE manufacturing_details SET qty = ?, gross_weight = ?, stone_weight = NULL,
+           weight_bw = ?, total_weight_av = ?, making_charges = ?, total_price = ?,
+           original_total_price = ? WHERE id = ?`,
         [qty, gross, net, net, charges, charges, charges, item.id]
       );
     }

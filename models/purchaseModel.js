@@ -662,13 +662,18 @@ const getKarigarQty = (callback) => {
       WHERE p.Pricing = 'By Weight'
       ORDER BY p.bill_date, p.id`;
 
-    const issuedSql = `
-      SELECT m.product_id, t.tag_id, SUM(CAST(m.gross_weight AS DECIMAL(12,3))) AS weight
+       const issuedSql = `
+      SELECT m.product_id, t.tag_id,
+        SUM(
+          CAST(m.gross_weight AS DECIMAL(12,3))
+          - CAST(COALESCE(m.receiving_return_wt, 0) AS DECIMAL(12,3))
+        ) AS weight
       FROM manufacturing_details m
       LEFT JOIN opening_tags_entry t ON t.opentag_id = m.opentag_id
       WHERE COALESCE(m.manufacturing_status, '') <> 'Cancelled'
       GROUP BY m.product_id, t.tag_id`;
 
+      
     db.query(purchaseSql, (err, purchases) => {
       if (err) return callback(err);
 
