@@ -42,16 +42,19 @@ const updateMetalType = (req, res) => {
   const { id } = req.params;
   const data = req.body;
 
+  console.log(`PUT /metaltype/${id}`, data);   // <-- helps debug
+
   metalTypeModel.updateMetalType(id, data, (err, result) => {
     if (err) {
       console.error("Error updating metaltype:", err);
-      res.status(500).send({ message: "Error updating data" });
+      res.status(500).send({ message: "Error updating data", error: err.message });
+    } else if (result.affectedRows === 0) {
+      res.status(404).send({ message: "No record found with this ID" });
     } else {
-      if (result.affectedRows === 0) {
-        res.status(404).send({ message: "No record found with this ID" });
-      } else {
-        res.status(200).send({ message: "MetalType record updated successfully" });
-      }
+      res.status(200).send({
+        message: "MetalType record updated successfully",
+        id,
+      });
     }
   });
 };
